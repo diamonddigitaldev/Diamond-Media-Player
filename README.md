@@ -28,32 +28,30 @@ https://github.com/user-attachments/assets/5faa179e-6057-4f43-a198-9bf9f3418cc2
 
 ## Features
 
-- <b>Multi-Format Support</b> | Play various audio and video formats with ease.
+- <b>Multi-Format Support</b> - Plays most audio and video formats.
 
-- <b>Advanced Visualiser</b> | Enjoy a stunning audio visualiser that brings your music to life.
+- <b>Advanced Visualiser</b> - An audio visualiser that follows your music.
 
-- <b>LUFS Metering</b> | Professional-grade loudness measurement for audio enthusiasts and professionals.
+- <b>LUFS Metering</b> - Loudness measurement for checking levels.
 
-- <b>Dual-Channel RMS Display</b> | Monitor left and right channel levels independently.
+- <b>Dual-Channel RMS Display</b> - Shows the left and right channel levels separately.
 
-- <b>Modern UI</b> | Sleek, intuitive interface designed for a seamless user experience.
+- <b>Simple Interface</b> - Controls where you expect them.
 
-- <b>Customisable Settings</b> | Tailor the player to your preferences with adjustable tempo, pitch and visualiser quality settings.
+- <b>Adjustable Settings</b> - Change the tempo, pitch and visualiser quality.
 
 ## Installation
 
-To install Diamond Media Player, follow these steps:
-
 1. Download the latest release for Windows from the [releases page](https://github.com/diamonddigitaldev/Diamond-Media-Player/releases).
 2. Run the installer and follow the on-screen instructions.
-3. Launch Diamond Media Player and start enjoying your media!
+3. Launch Diamond Media Player.
 
 ## Usage
 
 1. Open Diamond Media Player.
 2. Click the "Open File" button or use the menu to select a media file. Alternatively, drag and drop a file onto the player, or even use the "Open With" context menu option in Windows Explorer.
 3. Use the playback controls to manage your media playback.
-4. Enjoy the visualiser and LUFS metering while your media plays!
+4. The visualiser and LUFS metering run while your media plays.
 
 ## Development
 
