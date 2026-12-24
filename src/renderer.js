@@ -867,7 +867,12 @@ function startValueEdit(span, currentValue, suffix, onCommit) {
 
     input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape') { e.preventDefault(); span.textContent = currentValue + suffix; }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            // Removing the input blurs it, which would apply the value
+            input.removeEventListener('blur', commit);
+            span.textContent = currentValue + suffix;
+        }
     });
     input.addEventListener('blur', commit);
 }
