@@ -73,7 +73,7 @@ ipcRenderer.on('load-preferences', async (event, preferences) => {
     console.log('Loading preferences:', preferences);
     if (preferences.visualiserFftSize) visualiserFftSize = parseInt(preferences.visualiserFftSize, 10);
     if (preferences.eqStaysPaused !== undefined) prefEqStaysPaused = preferences.eqStaysPaused;
-    if (preferences.volume) {
+    if (preferences.volume !== undefined) {
         volume = parseInt(preferences.volume, 10);
         volumeSlider.value = volume;
         audioPlayer.volume = volume / 100;
