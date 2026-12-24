@@ -41,6 +41,7 @@ const resetPlaybackButton = document.getElementById('resetPlaybackButton');
 
 let audioContext;
 let animationFrameId; // ID of the requestAnimationFrame loop
+let audioSetupId = 0; // goes up on every clean-up, so an outdated setup can tell it's been replaced
 let lufsNode, source;
 let leftGainCanvas, rightGainCanvas;
 let leftRMSCtx, rightRMSCtx;
@@ -323,6 +324,8 @@ function formatTime(seconds) {
 }
 
 function cleanupAudio() {
+    audioSetupId++;
+
     // Stop any ongoing animations
     if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
@@ -379,6 +382,7 @@ function connectAudioChain() {
 
 async function setupVisualiser() {
     cleanupAudio();
+    const setupId = audioSetupId;
 
     // Initialize audio context and nodes if not already done
     if (!audioContext) {
@@ -397,6 +401,10 @@ async function setupVisualiser() {
     }
 
     await workletReadyPromise;
+
+    // Another file was opened while waiting. Carrying on would start a second draw loop,
+    // or one behind a video.
+    if (setupId !== audioSetupId) return;
 
     // Create a fresh AudioWorkletNode and sync current pitch state into it
     if (pitchProcessorNode) pitchProcessorNode.disconnect();
