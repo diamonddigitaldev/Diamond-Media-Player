@@ -65,6 +65,7 @@ let pitchProcessorNode = null; // AudioWorkletNode for pitch+tempo shifting
 let pitchBypass = true; // true when pitch == 0, worklet not in chain
 let workletReadyPromise = null; // resolves when AudioWorklet module is loaded
 let loop = false;      // loop toggle state
+let loopRestarting = false; // true while a loop goes back to the start
 
 let lastDataArray = null;
 
@@ -325,6 +326,7 @@ function formatTime(seconds) {
 
 function cleanupAudio() {
     audioSetupId++;
+    loopRestarting = false;
 
     // Stop any ongoing animations
     if (animationFrameId) {
@@ -935,6 +937,7 @@ loopButton.addEventListener('click', function () {
 function handleMediaEnded() {
     if (loop) {
         const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
+        loopRestarting = mediaPlayer === audioPlayer;
         mediaPlayer.currentTime = 0;
         mediaPlayer.play();
     }
@@ -943,8 +946,13 @@ function handleMediaEnded() {
 audioPlayer.addEventListener('ended', handleMediaEnded);
 videoPlayer.addEventListener('ended', handleMediaEnded);
 
-// After a seek, flush stale samples from the SoundTouch ring buffer
+// After a seek, flush stale samples from the SoundTouch ring buffer.
+// Not when looping: those samples are the end of the track, still to be heard.
 audioPlayer.addEventListener('seeking', () => {
+    if (loopRestarting) {
+        loopRestarting = false;
+        return;
+    }
     if (pitchProcessorNode && !pitchBypass) {
         pitchProcessorNode.port.postMessage({ flush: true });
     }
