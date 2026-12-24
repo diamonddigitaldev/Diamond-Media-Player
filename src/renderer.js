@@ -165,7 +165,9 @@ async function loadMedia(filePath) {
 
     applyTempo();
     updateButtonStates();
-    togglePlayPause();
+    // Not a toggle: the player may already be playing if another file was opened,
+    // or Space pressed, while the audio was being set up.
+    playMedia();
     lufsDisplay.textContent = 'LUFS: -∞ dB | RMS: -∞ dB';
 }
 
@@ -201,13 +203,18 @@ playPauseButton.addEventListener('click', togglePlayPause);
 prevButton.addEventListener('click', playPrevious);
 nextButton.addEventListener('click', playNext);
 
-function togglePlayPause() {
+function playMedia() {
     const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
     if (audioContext && audioContext.state === 'suspended') {
         audioContext.resume();
     }
+    mediaPlayer.play();
+}
+
+function togglePlayPause() {
+    const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
     if (mediaPlayer.paused) {
-        mediaPlayer.play();
+        playMedia();
     } else {
         mediaPlayer.pause();
     }
