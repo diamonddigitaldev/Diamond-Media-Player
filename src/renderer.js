@@ -208,10 +208,23 @@ function togglePlayPause() {
     }
     if (mediaPlayer.paused) {
         mediaPlayer.play();
-        playPauseButton.innerHTML = '<i class="material-icons-round">pause_circle</i>';
     } else {
         mediaPlayer.pause();
-        playPauseButton.innerHTML = '<i class="material-icons-round">play_circle</i>';
+    }
+}
+
+// Media keys and headphones play and pause the element directly, so the icon follows
+// the players' own events. Loading a file stops the old one without a 'pause' event,
+// only 'emptied'.
+function updatePlayPauseIcon() {
+    const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
+    const icon = mediaPlayer.paused ? 'play_circle' : 'pause_circle';
+    playPauseButton.innerHTML = `<i class="material-icons-round">${icon}</i>`;
+}
+
+for (const mediaPlayer of [audioPlayer, videoPlayer]) {
+    for (const eventName of ['play', 'pause', 'emptied']) {
+        mediaPlayer.addEventListener(eventName, updatePlayPauseIcon);
     }
 }
 
@@ -909,9 +922,6 @@ function handleMediaEnded() {
         const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
         mediaPlayer.currentTime = 0;
         mediaPlayer.play();
-        playPauseButton.innerHTML = '<i class="material-icons-round">pause_circle</i>';
-    } else {
-        playPauseButton.innerHTML = '<i class="material-icons-round">play_circle</i>';
     }
 }
 
