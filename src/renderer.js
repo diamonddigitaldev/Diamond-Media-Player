@@ -698,11 +698,21 @@ document.addEventListener('mouseleave', () => {
 });
 videoPlayer.addEventListener('play', scheduleControlsHide);
 
+// A slider used with the mouse lets go of the keyboard, so the shortcuts work again.
+// A click on its label focuses it after 'mouseup'.
+for (const eventName of ['mouseup', 'click']) {
+    document.addEventListener(eventName, () => {
+        if (document.activeElement?.type === 'range') document.activeElement.blur();
+    });
+}
+
 document.addEventListener('keydown', function (e) {
-    // Ignore if focus is on an input, textarea, or contenteditable element
+    // Ignore if focus is on an input, textarea, or contenteditable element.
+    // A slider reached with Tab keeps the arrow keys, but has no use for Space.
     const active = document.activeElement;
+    const spaceOnSlider = active?.type === 'range' && e.code === 'Space';
     if (
-        active && (
+        active && !spaceOnSlider && (
             active.tagName === 'INPUT' ||
             active.tagName === 'TEXTAREA' ||
             active.isContentEditable
