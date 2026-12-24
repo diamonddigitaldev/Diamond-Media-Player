@@ -101,7 +101,8 @@ ipcRenderer.on('load-preferences', async (event, preferences) => {
         loop = preferences.loop;
         updateLoopButton();
     }
-    await setupVisualiser();
+    // Not behind a video. Opening an audio file sets it up with the new preferences.
+    if (videoPlayer.classList.contains('d-none')) await setupVisualiser();
 });
 
 openFileBtn.addEventListener('click', () => {
