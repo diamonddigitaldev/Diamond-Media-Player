@@ -146,7 +146,8 @@ async function loadMedia(filePath) {
     const mediaElement = isVideo ? videoPlayer : audioPlayer;
 
     document.getElementById('logo').classList.add('d-none'); // Hide logo
-    mediaElement.src = filePath;
+    // The path is read as a URL, where these three characters have their own meaning
+    mediaElement.src = filePath.replace(/[%#?]/g, encodeURIComponent);
     let filename = path.basename(filePath).replace(/\.[^/.]+$/, '');
     currentFile.textContent = filename;
     nowPlaying.textContent = `Now playing: ${path.basename(filePath)}`;
