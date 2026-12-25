@@ -776,8 +776,10 @@ document.addEventListener('keydown', function (e) {
             togglePlayPause();
             break;
         case 'Escape':
-            // Not when it has just cancelled typing, which removes the input before this runs
-            if (!e.defaultPrevented && mediaPlayer === videoPlayer) {
+            // Not when it has just cancelled typing, which removes the input before this runs,
+            // or is still held down from that
+            if (!e.defaultPrevented && !e.repeat && mediaPlayer === videoPlayer) {
+                if (unusedBySlider) active.blur(); // or the arrow keys would move it out of sight
                 hideControls();
                 hiddenAt = mouseAt;
             }
