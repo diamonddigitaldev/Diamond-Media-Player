@@ -1,5 +1,6 @@
 const { ipcRenderer, webUtils } = require('electron');
 const path = require('path');
+const { setTimeout: nodeSetTimeout } = require('timers');
 const fs = require('fs');
 // soundtouchjs only ships ESM — load and convert to CJS on the fly
 const _stCode = fs.readFileSync(
@@ -164,6 +165,13 @@ async function loadMedia(filePath) {
         audioPlayer.classList.remove('d-none');
         videoPlayer.src = '';
         showAudioUI();
+        // Started straight after another file, audio often goes missing from Windows' media
+        // controls, so headphones can't reach it. This comes before the setup, as the
+        // speed and pitch processor can swallow a sound that follows silence. It's Node's
+        // timer, as the browser's takes up to a second while the window is hidden.
+        const { src } = audioPlayer;
+        await new Promise(resolve => nodeSetTimeout(resolve, 50));
+        if (audioPlayer.src !== src) return; // another file was opened
         await setupVisualiser();
     }
 
@@ -231,6 +239,8 @@ function updatePlayPauseIcon() {
     const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
     const icon = mediaPlayer.paused ? 'play_circle' : 'pause_circle';
     playPauseButton.innerHTML = `<i class="material-icons-round">${icon}</i>`;
+    // Without this, files of 5 seconds or less aren't in Windows' media controls
+    navigator.mediaSession.playbackState = mediaPlayer.paused ? 'paused' : 'playing';
 }
 
 for (const mediaPlayer of [audioPlayer, videoPlayer]) {
