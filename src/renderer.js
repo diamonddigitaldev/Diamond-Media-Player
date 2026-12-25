@@ -370,7 +370,11 @@ function connectAudioChain() {
 
     // Disconnect everything first
     source.disconnect();
-    if (pitchProcessorNode) pitchProcessorNode.disconnect();
+    if (pitchProcessorNode) {
+        pitchProcessorNode.disconnect();
+        // Otherwise what's left in it plays when it's next connected
+        pitchProcessorNode.port.postMessage({ flush: true });
+    }
     analyser.disconnect();
     if (lufsNode && lufsNode.node) lufsNode.node.disconnect();
 
