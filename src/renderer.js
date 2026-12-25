@@ -209,6 +209,9 @@ function showAudioUI() {
 function updateButtonStates() {
     prevButton.disabled = currentIndex <= 0;
     nextButton.disabled = currentIndex >= playlist.length - 1;
+    // The same buttons in Windows' media controls and on headphones
+    navigator.mediaSession.setActionHandler('previoustrack', prevButton.disabled ? null : playPrevious);
+    navigator.mediaSession.setActionHandler('nexttrack', nextButton.disabled ? null : playNext);
 }
 
 playPauseButton.addEventListener('click', togglePlayPause);
