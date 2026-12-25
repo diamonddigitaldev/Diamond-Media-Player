@@ -687,21 +687,30 @@ document.addEventListener('drop', function (event) {
     }
 });
 
-// Playback controls idle hide for video mode
+// Playback controls in video mode: hidden when idle, or by clicking the video
 let controlsHideTimeout = null;
+let controlsHidden = false;
+let hiddenByClickAt = null; // where the click was, until the mouse moves away from it
+
 function scheduleControlsHide() {
     clearTimeout(controlsHideTimeout);
     controlsHideTimeout = setTimeout(() => {
         // Only hide if video player is visible and is playing
-        if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) {
-            controls.style.transition = 'transform 0.5s ease';
-            controls.style.transform = 'translateY(100%)';
-        }
+        if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) hideControls();
     }, 2000);
+}
+
+function hideControls() {
+    clearTimeout(controlsHideTimeout);
+    controlsHidden = true;
+    controls.style.transition = 'transform 0.5s ease';
+    controls.style.transform = 'translateY(100%)';
 }
 
 function showControls() {
     clearTimeout(controlsHideTimeout);
+    controlsHidden = false;
+    hiddenByClickAt = null;
     controls.style.transition = 'transform 0.3s ease';
     controls.style.transform = 'translateY(0)';
     // Reschedule hiding if video is playing
@@ -709,15 +718,32 @@ function showControls() {
         scheduleControlsHide();
     }
 }
-document.addEventListener('mousemove', showControls);
-document.addEventListener('mousedown', showControls);
+
+document.addEventListener('mousemove', e => {
+    // The hand often moves a little as it lets go of the button
+    if (hiddenByClickAt && Math.hypot(e.clientX - hiddenByClickAt.x, e.clientY - hiddenByClickAt.y) < 10) return;
+    showControls();
+});
+controls.addEventListener('mousedown', showControls);
 videoPlayer.addEventListener('pause', showControls);
 document.addEventListener('mouseleave', () => {
-    if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) {
-        controls.style.transform = 'translateY(100%)';
-    }
+    if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) hideControls();
 });
 videoPlayer.addEventListener('play', scheduleControlsHide);
+
+// The video fills the window, so a click on it is a click anywhere but the controls.
+// What counts is how they were when the button went down: moving during the click,
+// or tapping a touchscreen, shows them before 'click' arrives.
+let hiddenOnPress = false;
+videoPlayer.addEventListener('pointerdown', () => { hiddenOnPress = controlsHidden; });
+videoPlayer.addEventListener('click', e => {
+    if (hiddenOnPress) {
+        showControls();
+    } else {
+        hideControls();
+        hiddenByClickAt = { x: e.clientX, y: e.clientY };
+    }
+});
 
 // A slider used with the mouse lets go of the keyboard, so the shortcuts work again.
 // A click on its label focuses it after 'mouseup'.
