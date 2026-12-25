@@ -167,6 +167,7 @@ async function loadMedia(filePath) {
         audioPlayer.classList.remove('d-none');
         videoPlayer.src = '';
         showAudioUI();
+        showControls(); // a video may have hidden them
         // Started straight after another file, audio often goes missing from Windows' media
         // controls, so headphones can't reach it. This comes before the setup, as the
         // speed and pitch processor can swallow a sound that follows silence. It's Node's
