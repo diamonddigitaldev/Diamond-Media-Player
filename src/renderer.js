@@ -687,10 +687,11 @@ document.addEventListener('drop', function (event) {
     }
 });
 
-// Playback controls in video mode: hidden when idle, or by clicking the video
+// Playback controls in video mode: hidden when idle, by clicking the video or by Escape
 let controlsHideTimeout = null;
 let controlsHidden = false;
-let hiddenByClickAt = null; // where the click was, until the mouse moves away from it
+let mouseAt = null;
+let hiddenAt = null; // where the mouse was for that click or Escape, until it moves away
 
 function scheduleControlsHide() {
     clearTimeout(controlsHideTimeout);
@@ -710,7 +711,7 @@ function hideControls() {
 function showControls() {
     clearTimeout(controlsHideTimeout);
     controlsHidden = false;
-    hiddenByClickAt = null;
+    hiddenAt = null;
     controls.style.transition = 'transform 0.3s ease';
     controls.style.transform = 'translateY(0)';
     // Reschedule hiding if video is playing
@@ -720,8 +721,9 @@ function showControls() {
 }
 
 document.addEventListener('mousemove', e => {
+    mouseAt = { x: e.clientX, y: e.clientY };
     // The hand often moves a little as it lets go of the button
-    if (hiddenByClickAt && Math.hypot(e.clientX - hiddenByClickAt.x, e.clientY - hiddenByClickAt.y) < 10) return;
+    if (hiddenAt && Math.hypot(mouseAt.x - hiddenAt.x, mouseAt.y - hiddenAt.y) < 10) return;
     showControls();
 });
 controls.addEventListener('mousedown', showControls);
@@ -741,7 +743,7 @@ videoPlayer.addEventListener('click', e => {
         showControls();
     } else {
         hideControls();
-        hiddenByClickAt = { x: e.clientX, y: e.clientY };
+        hiddenAt = { x: e.clientX, y: e.clientY };
     }
 });
 
@@ -755,11 +757,11 @@ for (const eventName of ['mouseup', 'click']) {
 
 document.addEventListener('keydown', function (e) {
     // Ignore if focus is on an input, textarea, or contenteditable element.
-    // A slider reached with Tab keeps the arrow keys, but has no use for Space.
+    // A slider reached with Tab keeps the arrow keys, but has no use for Space or Escape.
     const active = document.activeElement;
-    const spaceOnSlider = active?.type === 'range' && e.code === 'Space';
+    const unusedBySlider = active?.type === 'range' && (e.code === 'Space' || e.code === 'Escape');
     if (
-        active && !spaceOnSlider && (
+        active && !unusedBySlider && (
             active.tagName === 'INPUT' ||
             active.tagName === 'TEXTAREA' ||
             active.isContentEditable
@@ -772,6 +774,13 @@ document.addEventListener('keydown', function (e) {
         case 'Space':
             e.preventDefault();
             togglePlayPause();
+            break;
+        case 'Escape':
+            // Not when it has just cancelled typing, which removes the input before this runs
+            if (!e.defaultPrevented && mediaPlayer === videoPlayer) {
+                hideControls();
+                hiddenAt = mouseAt;
+            }
             break;
         case 'ArrowLeft':
             e.preventDefault();
