@@ -65,7 +65,7 @@
   "author": "Diamond Digital Development <https://diamonddigital.dev>",
   "license": "Apache-2.0",
   "devDependencies": {
-    "electron": "^41.1.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.1"
   },
   "dependencies": {
