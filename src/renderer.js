@@ -153,6 +153,8 @@ async function loadMedia(filePath) {
     currentFile.textContent = filename;
     nowPlaying.textContent = `Now playing: ${path.basename(filePath)}`;
     controls.classList.remove('d-none');
+    // Windows' media controls show the page's title without this
+    navigator.mediaSession.metadata = new MediaMetadata({ title: filename });
 
     if (isVideo) {
         videoPlayer.classList.remove('d-none');
