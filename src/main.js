@@ -319,7 +319,7 @@ function createWindow() {
     if (preferences.visualiserFftSize) {
       store.set('visualiserFftSize', preferences.visualiserFftSize);
     }
-    if (preferences.volume) {
+    if (preferences.volume !== undefined) {
       store.set('volume', preferences.volume);
     }
     if (preferences.eqStaysPaused !== undefined) {

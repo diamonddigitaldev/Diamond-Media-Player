@@ -1,5 +1,6 @@
 const { ipcRenderer, webUtils } = require('electron');
 const path = require('path');
+const { setTimeout: nodeSetTimeout } = require('timers');
 const fs = require('fs');
 // soundtouchjs only ships ESM — load and convert to CJS on the fly
 const _stCode = fs.readFileSync(
@@ -41,6 +42,7 @@ const resetPlaybackButton = document.getElementById('resetPlaybackButton');
 
 let audioContext;
 let animationFrameId; // ID of the requestAnimationFrame loop
+let audioSetupId = 0; // goes up on every clean-up, so an outdated setup can tell it's been replaced
 let lufsNode, source;
 let leftGainCanvas, rightGainCanvas;
 let leftRMSCtx, rightRMSCtx;
@@ -64,6 +66,7 @@ let pitchProcessorNode = null; // AudioWorkletNode for pitch+tempo shifting
 let pitchBypass = true; // true when pitch == 0, worklet not in chain
 let workletReadyPromise = null; // resolves when AudioWorklet module is loaded
 let loop = false;      // loop toggle state
+let loopRestarting = false; // true while a loop goes back to the start
 
 let lastDataArray = null;
 
@@ -71,7 +74,7 @@ ipcRenderer.on('load-preferences', async (event, preferences) => {
     console.log('Loading preferences:', preferences);
     if (preferences.visualiserFftSize) visualiserFftSize = parseInt(preferences.visualiserFftSize, 10);
     if (preferences.eqStaysPaused !== undefined) prefEqStaysPaused = preferences.eqStaysPaused;
-    if (preferences.volume) {
+    if (preferences.volume !== undefined) {
         volume = parseInt(preferences.volume, 10);
         volumeSlider.value = volume;
         audioPlayer.volume = volume / 100;
@@ -99,7 +102,8 @@ ipcRenderer.on('load-preferences', async (event, preferences) => {
         loop = preferences.loop;
         updateLoopButton();
     }
-    await setupVisualiser();
+    // Not behind a video. Opening an audio file sets it up with the new preferences.
+    if (videoPlayer.classList.contains('d-none')) await setupVisualiser();
 });
 
 openFileBtn.addEventListener('click', () => {
@@ -143,7 +147,8 @@ async function loadMedia(filePath) {
     const mediaElement = isVideo ? videoPlayer : audioPlayer;
 
     document.getElementById('logo').classList.add('d-none'); // Hide logo
-    mediaElement.src = filePath;
+    // The path is read as a URL, where these three characters have their own meaning
+    mediaElement.src = filePath.replace(/[%#?]/g, encodeURIComponent);
     let filename = path.basename(filePath).replace(/\.[^/.]+$/, '');
     currentFile.textContent = filename;
     nowPlaying.textContent = `Now playing: ${path.basename(filePath)}`;
@@ -160,12 +165,21 @@ async function loadMedia(filePath) {
         audioPlayer.classList.remove('d-none');
         videoPlayer.src = '';
         showAudioUI();
+        // Started straight after another file, audio often goes missing from Windows' media
+        // controls, so headphones can't reach it. This comes before the setup, as the
+        // speed and pitch processor can swallow a sound that follows silence. It's Node's
+        // timer, as the browser's takes up to a second while the window is hidden.
+        const { src } = audioPlayer;
+        await new Promise(resolve => nodeSetTimeout(resolve, 50));
+        if (audioPlayer.src !== src) return; // another file was opened
         await setupVisualiser();
     }
 
     applyTempo();
     updateButtonStates();
-    togglePlayPause();
+    // Not a toggle: the player may already be playing if another file was opened,
+    // or Space pressed, while the audio was being set up.
+    playMedia();
     lufsDisplay.textContent = 'LUFS: -∞ dB | RMS: -∞ dB';
 }
 
@@ -195,23 +209,46 @@ function showAudioUI() {
 function updateButtonStates() {
     prevButton.disabled = currentIndex <= 0;
     nextButton.disabled = currentIndex >= playlist.length - 1;
+    // The same buttons in Windows' media controls and on headphones
+    navigator.mediaSession.setActionHandler('previoustrack', prevButton.disabled ? null : playPrevious);
+    navigator.mediaSession.setActionHandler('nexttrack', nextButton.disabled ? null : playNext);
 }
 
 playPauseButton.addEventListener('click', togglePlayPause);
 prevButton.addEventListener('click', playPrevious);
 nextButton.addEventListener('click', playNext);
 
-function togglePlayPause() {
+function playMedia() {
     const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
     if (audioContext && audioContext.state === 'suspended') {
         audioContext.resume();
     }
+    mediaPlayer.play();
+}
+
+function togglePlayPause() {
+    const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
     if (mediaPlayer.paused) {
-        mediaPlayer.play();
-        playPauseButton.innerHTML = '<i class="material-icons-round">pause_circle</i>';
+        playMedia();
     } else {
         mediaPlayer.pause();
-        playPauseButton.innerHTML = '<i class="material-icons-round">play_circle</i>';
+    }
+}
+
+// Media keys and headphones play and pause the element directly, so the icon follows
+// the players' own events. Loading a file stops the old one without a 'pause' event,
+// only 'emptied'.
+function updatePlayPauseIcon() {
+    const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
+    const icon = mediaPlayer.paused ? 'play_circle' : 'pause_circle';
+    playPauseButton.innerHTML = `<i class="material-icons-round">${icon}</i>`;
+    // Without this, files of 5 seconds or less aren't in Windows' media controls
+    navigator.mediaSession.playbackState = mediaPlayer.paused ? 'paused' : 'playing';
+}
+
+for (const mediaPlayer of [audioPlayer, videoPlayer]) {
+    for (const eventName of ['play', 'pause', 'emptied']) {
+        mediaPlayer.addEventListener(eventName, updatePlayPauseIcon);
     }
 }
 
@@ -303,6 +340,9 @@ function formatTime(seconds) {
 }
 
 function cleanupAudio() {
+    audioSetupId++;
+    loopRestarting = false;
+
     // Stop any ongoing animations
     if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
@@ -333,7 +373,11 @@ function connectAudioChain() {
 
     // Disconnect everything first
     source.disconnect();
-    if (pitchProcessorNode) pitchProcessorNode.disconnect();
+    if (pitchProcessorNode) {
+        pitchProcessorNode.disconnect();
+        // Otherwise what's left in it plays when it's next connected
+        pitchProcessorNode.port.postMessage({ flush: true });
+    }
     analyser.disconnect();
     if (lufsNode && lufsNode.node) lufsNode.node.disconnect();
 
@@ -359,6 +403,7 @@ function connectAudioChain() {
 
 async function setupVisualiser() {
     cleanupAudio();
+    const setupId = audioSetupId;
 
     // Initialize audio context and nodes if not already done
     if (!audioContext) {
@@ -377,6 +422,10 @@ async function setupVisualiser() {
     }
 
     await workletReadyPromise;
+
+    // Another file was opened while waiting. Carrying on would start a second draw loop,
+    // or one behind a video.
+    if (setupId !== audioSetupId) return;
 
     // Create a fresh AudioWorkletNode and sync current pitch state into it
     if (pitchProcessorNode) pitchProcessorNode.disconnect();
@@ -667,11 +716,21 @@ document.addEventListener('mouseleave', () => {
 });
 videoPlayer.addEventListener('play', scheduleControlsHide);
 
+// A slider used with the mouse lets go of the keyboard, so the shortcuts work again.
+// A click on its label focuses it after 'mouseup'.
+for (const eventName of ['mouseup', 'click']) {
+    document.addEventListener(eventName, () => {
+        if (document.activeElement?.type === 'range') document.activeElement.blur();
+    });
+}
+
 document.addEventListener('keydown', function (e) {
-    // Ignore if focus is on an input, textarea, or contenteditable element
+    // Ignore if focus is on an input, textarea, or contenteditable element.
+    // A slider reached with Tab keeps the arrow keys, but has no use for Space.
     const active = document.activeElement;
+    const spaceOnSlider = active?.type === 'range' && e.code === 'Space';
     if (
-        active && (
+        active && !spaceOnSlider && (
             active.tagName === 'INPUT' ||
             active.tagName === 'TEXTAREA' ||
             active.isContentEditable
@@ -826,7 +885,12 @@ function startValueEdit(span, currentValue, suffix, onCommit) {
 
     input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape') { e.preventDefault(); span.textContent = currentValue + suffix; }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            // Removing the input blurs it, which would apply the value
+            input.removeEventListener('blur', commit);
+            span.textContent = currentValue + suffix;
+        }
     });
     input.addEventListener('blur', commit);
 }
@@ -907,19 +971,22 @@ loopButton.addEventListener('click', function () {
 function handleMediaEnded() {
     if (loop) {
         const mediaPlayer = videoPlayer.classList.contains('d-none') ? audioPlayer : videoPlayer;
+        loopRestarting = mediaPlayer === audioPlayer;
         mediaPlayer.currentTime = 0;
         mediaPlayer.play();
-        playPauseButton.innerHTML = '<i class="material-icons-round">pause_circle</i>';
-    } else {
-        playPauseButton.innerHTML = '<i class="material-icons-round">play_circle</i>';
     }
 }
 
 audioPlayer.addEventListener('ended', handleMediaEnded);
 videoPlayer.addEventListener('ended', handleMediaEnded);
 
-// After a seek, flush stale samples from the SoundTouch ring buffer
+// After a seek, flush stale samples from the SoundTouch ring buffer.
+// Not when looping: those samples are the end of the track, still to be heard.
 audioPlayer.addEventListener('seeking', () => {
+    if (loopRestarting) {
+        loopRestarting = false;
+        return;
+    }
     if (pitchProcessorNode && !pitchBypass) {
         pitchProcessorNode.port.postMessage({ flush: true });
     }

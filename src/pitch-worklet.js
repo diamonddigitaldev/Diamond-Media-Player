@@ -8,6 +8,7 @@
 // buffer overflow at non-default tempos.
 
 const RING = 65536; // Output ring-buffer frames (~1.5 s at 44100 Hz)
+const HOLD = 3; // Blocks to wait once the ring has filled, so it doesn't run dry between SoundTouch's bursts
 
 class PitchTempoProcessor extends AudioWorkletProcessor {
     constructor() {
@@ -24,6 +25,7 @@ class PitchTempoProcessor extends AudioWorkletProcessor {
         this._ringR  = new Float32Array(RING);
         this._ringW  = 0; // write pointer
         this._ringRd = 0; // read pointer
+        this._hold   = HOLD;
 
         // Messages from main thread:
         //   { stPitch: number } — pre-computed SoundTouch pitch multiplier
@@ -91,18 +93,19 @@ class PitchTempoProcessor extends AudioWorkletProcessor {
         this._st.process();
         this._drainST();
 
-        // Output from ring buffer; pass through if not filled yet
-        // (handles initial SoundTouch latency and post-seek gap)
-        if (this._ringAvail() >= N) {
+        // Output from ring buffer. Stay silent while it's empty (at the start and after
+        // a seek): passing the input through would play it twice, as the ring holds it too.
+        if (this._ringAvail() < N) {
+            this._hold = HOLD;
+        } else if (this._hold > 0) {
+            this._hold--;
+        } else {
             const outR = outputs[0]?.[1] ?? outL;
             for (let i = 0; i < N; i++) {
                 outL[i] = this._ringL[this._ringRd];
                 outR[i] = this._ringR[this._ringRd];
                 this._ringRd = (this._ringRd + 1) % RING;
             }
-        } else {
-            outL.set(inL);
-            if (outputs[0][1]) outputs[0][1].set(inR);
         }
 
         return true;
