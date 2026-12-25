@@ -1,6 +1,6 @@
 {
   "name": "diamond-media-player",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "An open-source media player for Windows built with Electron.",
   "main": "src/main.js",
   "funding": {
@@ -65,13 +65,13 @@
   "author": "Diamond Digital Development <https://diamonddigital.dev>",
   "license": "Apache-2.0",
   "devDependencies": {
-    "electron": "^41.1.0",
-    "electron-builder": "^26.8.1"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.1"
   },
   "dependencies": {
-    "bootstrap": "^5.3.3",
-    "electron-store": "^11.0.2",
-    "electron-updater": "^6.8.3",
+    "bootstrap": "^5.3.9",
+    "electron-store": "^12.0.0",
+    "electron-updater": "^6.8.12",
     "material-icons": "^1.13.14",
     "soundtouchjs": "^0.3.0"
   }

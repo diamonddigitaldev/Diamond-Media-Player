@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, globalShortcut, shell } = req
 const fs = require('fs');
 const path = require('path');
 const Store = require('electron-store').default;
-const store = new Store();
+const store = new Store({ clearInvalidConfig: true }); // a damaged settings file goes back to defaults
 const { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, FILE_REGEX } = require('./constants');
 
 let autoUpdater = null;

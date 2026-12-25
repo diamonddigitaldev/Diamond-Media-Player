@@ -153,6 +153,8 @@ async function loadMedia(filePath) {
     currentFile.textContent = filename;
     nowPlaying.textContent = `Now playing: ${path.basename(filePath)}`;
     controls.classList.remove('d-none');
+    // Windows' media controls show the page's title without this
+    navigator.mediaSession.metadata = new MediaMetadata({ title: filename });
 
     if (isVideo) {
         videoPlayer.classList.remove('d-none');
@@ -165,6 +167,7 @@ async function loadMedia(filePath) {
         audioPlayer.classList.remove('d-none');
         videoPlayer.src = '';
         showAudioUI();
+        showControls(); // a video may have hidden them
         // Started straight after another file, audio often goes missing from Windows' media
         // controls, so headphones can't reach it. This comes before the setup, as the
         // speed and pitch processor can swallow a sound that follows silence. It's Node's
@@ -684,21 +687,31 @@ document.addEventListener('drop', function (event) {
     }
 });
 
-// Playback controls idle hide for video mode
+// Playback controls in video mode: hidden when idle, by clicking the video or by Escape
 let controlsHideTimeout = null;
+let controlsHidden = false;
+let mouseAt = null;
+let hiddenAt = null; // where the mouse was for that click or Escape, until it moves away
+
 function scheduleControlsHide() {
     clearTimeout(controlsHideTimeout);
     controlsHideTimeout = setTimeout(() => {
         // Only hide if video player is visible and is playing
-        if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) {
-            controls.style.transition = 'transform 0.5s ease';
-            controls.style.transform = 'translateY(100%)';
-        }
+        if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) hideControls();
     }, 2000);
+}
+
+function hideControls() {
+    clearTimeout(controlsHideTimeout);
+    controlsHidden = true;
+    controls.style.transition = 'transform 0.5s ease';
+    controls.style.transform = 'translateY(100%)';
 }
 
 function showControls() {
     clearTimeout(controlsHideTimeout);
+    controlsHidden = false;
+    hiddenAt = null;
     controls.style.transition = 'transform 0.3s ease';
     controls.style.transform = 'translateY(0)';
     // Reschedule hiding if video is playing
@@ -706,15 +719,33 @@ function showControls() {
         scheduleControlsHide();
     }
 }
-document.addEventListener('mousemove', showControls);
-document.addEventListener('mousedown', showControls);
+
+document.addEventListener('mousemove', e => {
+    mouseAt = { x: e.clientX, y: e.clientY };
+    // The hand often moves a little as it lets go of the button
+    if (hiddenAt && Math.hypot(mouseAt.x - hiddenAt.x, mouseAt.y - hiddenAt.y) < 10) return;
+    showControls();
+});
+controls.addEventListener('mousedown', showControls);
 videoPlayer.addEventListener('pause', showControls);
 document.addEventListener('mouseleave', () => {
-    if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) {
-        controls.style.transform = 'translateY(100%)';
-    }
+    if (!videoPlayer.classList.contains('d-none') && !videoPlayer.paused) hideControls();
 });
 videoPlayer.addEventListener('play', scheduleControlsHide);
+
+// The video fills the window, so a click on it is a click anywhere but the controls.
+// What counts is how they were when the button went down: moving during the click,
+// or tapping a touchscreen, shows them before 'click' arrives.
+let hiddenOnPress = false;
+videoPlayer.addEventListener('pointerdown', () => { hiddenOnPress = controlsHidden; });
+videoPlayer.addEventListener('click', e => {
+    if (hiddenOnPress) {
+        showControls();
+    } else {
+        hideControls();
+        hiddenAt = { x: e.clientX, y: e.clientY };
+    }
+});
 
 // A slider used with the mouse lets go of the keyboard, so the shortcuts work again.
 // A click on its label focuses it after 'mouseup'.
@@ -726,11 +757,11 @@ for (const eventName of ['mouseup', 'click']) {
 
 document.addEventListener('keydown', function (e) {
     // Ignore if focus is on an input, textarea, or contenteditable element.
-    // A slider reached with Tab keeps the arrow keys, but has no use for Space.
+    // A slider reached with Tab keeps the arrow keys, but has no use for Space or Escape.
     const active = document.activeElement;
-    const spaceOnSlider = active?.type === 'range' && e.code === 'Space';
+    const unusedBySlider = active?.type === 'range' && (e.code === 'Space' || e.code === 'Escape');
     if (
-        active && !spaceOnSlider && (
+        active && !unusedBySlider && (
             active.tagName === 'INPUT' ||
             active.tagName === 'TEXTAREA' ||
             active.isContentEditable
@@ -743,6 +774,15 @@ document.addEventListener('keydown', function (e) {
         case 'Space':
             e.preventDefault();
             togglePlayPause();
+            break;
+        case 'Escape':
+            // Not when it has just cancelled typing, which removes the input before this runs,
+            // or is still held down from that
+            if (!e.defaultPrevented && !e.repeat && mediaPlayer === videoPlayer) {
+                if (unusedBySlider) active.blur(); // or the arrow keys would move it out of sight
+                hideControls();
+                hiddenAt = mouseAt;
+            }
             break;
         case 'ArrowLeft':
             e.preventDefault();
