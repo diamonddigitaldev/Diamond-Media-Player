@@ -121,7 +121,7 @@ test("a file that can't be played says so, and the next one plays", async ({ pla
     await expect(page.getByRole("heading", { name: "This File Can't Be Played" })).toBeVisible();
     await expect(page.getByText("broken.mp3 has no sound or picture the player can read.")).toBeVisible();
     await expect(page.locator("#media")).toBeHidden();
-    expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("none");
+    await expect.poll(() => page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
 
     await player.launchAgain([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");
