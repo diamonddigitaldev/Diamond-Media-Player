@@ -126,8 +126,9 @@ test("a file can be paused, played on and moved through from the keyboard", asyn
     await page.keyboard.press("Space");
     await expect.poll(() => media.evaluate((m) => m.paused)).toBe(true);
     const before = await media.evaluate((m) => m.currentTime);
+    // Chromium's own controls move by a hundredth of the file, 0.6 s of this one.
     await page.keyboard.press("ArrowRight");
-    await expect.poll(() => media.evaluate((m) => m.currentTime)).toBeGreaterThan(before + 1);
+    await expect.poll(() => media.evaluate((m) => m.currentTime)).toBeGreaterThan(before + 0.5);
     await page.keyboard.press("Space");
     await expect.poll(() => media.evaluate((m) => m.paused)).toBe(false);
 });
