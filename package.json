@@ -1,78 +1,86 @@
 {
-  "name": "diamond-media-player",
-  "version": "1.2.6",
-  "description": "An open-source media player for Windows built with Electron.",
-  "main": "src/main.js",
-  "funding": {
-    "type": "buymeacoffee",
-    "url": "https://www.buymeacoffee.com/willtda"
-  },
-  "scripts": {
-    "start": "electron .",
-    "build": "electron-builder"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/diamonddigitaldev/Diamond-Media-Player"
-  },
-  "build": {
-    "appId": "com.diamonddigitaldev.diamondmediaplayer",
-    "productName": "Diamond Media Player",
-    "artifactName": "Diamond-Media-Player-Setup-${version}.${ext}",
-    "publish": {
-      "provider": "github",
-      "owner": "diamonddigitaldev",
-      "repo": "Diamond-Media-Player"
+    "name": "diamond-media-player",
+    "version": "2.0.0-alpha.1",
+    "description": "An Electron-based media player with advanced audio visualisation and LUFS metering capabilities.",
+    "main": "src/main.js",
+    "funding": {
+        "type": "buymeacoffee",
+        "url": "https://www.buymeacoffee.com/willtda"
     },
-    "win": {
-      "target": [
-        "nsis"
-      ],
-      "icon": "src/assets/diamondmediaplayer.ico",
-      "fileAssociations": [
-        {
-          "ext": [
-            "mp3",
-            "aac",
-            "m4a",
-            "ogg",
-            "opus",
-            "wav"
-          ],
-          "name": "Audio File",
-          "role": "Viewer"
+    "scripts": {
+        "start": "electron .",
+        "build": "electron-builder",
+        "test": "node --test \"test/*.test.js\"",
+        "test:e2e": "playwright test"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/diamonddigitaldev/Diamond-Media-Player"
+    },
+    "build": {
+        "appId": "com.diamonddigitaldev.diamondmediaplayer",
+        "productName": "Diamond Media Player",
+        "artifactName": "Diamond-Media-Player-Setup-${version}.${ext}",
+        "publish": {
+            "provider": "github",
+            "owner": "diamonddigitaldev",
+            "repo": "Diamond-Media-Player"
         },
-        {
-          "ext": [
-            "mp4",
-            "webm",
-            "mkv",
-            "ogv"
-          ],
-          "name": "Video File",
-          "role": "Viewer"
+        "win": {
+            "target": [
+                "nsis"
+            ],
+            "icon": "src/assets/diamondmediaplayer.ico",
+            "fileAssociations": [
+                {
+                    "ext": [
+                        "mp3",
+                        "aac",
+                        "m4a",
+                        "ogg",
+                        "opus",
+                        "wav"
+                    ],
+                    "name": "Audio File",
+                    "role": "Viewer"
+                },
+                {
+                    "ext": [
+                        "mp4",
+                        "webm",
+                        "mkv",
+                        "ogv"
+                    ],
+                    "name": "Video File",
+                    "role": "Viewer"
+                }
+            ]
+        },
+        "nsis": {
+            "perMachine": true,
+            "createDesktopShortcut": true,
+            "menuCategory": "Diamond Digital Development",
+            "include": "installer.nsh"
         }
-      ]
     },
-    "nsis": {
-      "perMachine": true,
-      "createDesktopShortcut": true,
-      "menuCategory": "Diamond Digital Development",
-      "include": "installer.nsh"
+    "keywords": [],
+    "author": "Diamond Digital Development <https://diamonddigital.dev>",
+    "license": "Apache-2.0",
+    "devDependencies": {
+        "@playwright/test": "^1.66.1",
+        "electron": "^45.8.2",
+        "electron-builder": "^26.18.1",
+        "ffmpeg-static": "^5.3.0"
+    },
+    "dependencies": {
+        "@diamonddigitaldev/electron-kit": "0.1.0-beta.16",
+        "bootstrap": "^5.3.9",
+        "electron-store": "^12.0.0",
+        "electron-updater": "^6.8.12",
+        "material-icons": "^1.13.14"
+    },
+    "allowScripts": {
+        "ffmpeg-static": true,
+        "electron-winstaller": true
     }
-  },
-  "keywords": [],
-  "author": "Diamond Digital Development <https://diamonddigital.dev>",
-  "license": "Apache-2.0",
-  "devDependencies": {
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.1"
-  },
-  "dependencies": {
-    "bootstrap": "^5.3.9",
-    "electron-store": "^12.0.0",
-    "electron-updater": "^6.8.12",
-    "material-icons": "^1.13.14",
-    "soundtouchjs": "^0.3.0"
-  }
 }

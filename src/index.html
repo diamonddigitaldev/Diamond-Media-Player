@@ -1,95 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- The page can load the app's own files and play files on this computer, and nothing else. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Diamond Media Player</title>
     <link rel="stylesheet" href="../node_modules/bootstrap/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="../node_modules/material-icons/iconfont/round.css">
-    <script>
-        const theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-bs-theme', theme);
-        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
-            document.documentElement.setAttribute('data-bs-theme', e.matches ? 'dark' : 'light');
-        });
-    </script>
+    <link rel="stylesheet" href="../node_modules/@diamonddigitaldev/electron-kit/css/kit.css">
+    <link rel="stylesheet" href="styles/accent.css">
+    <link rel="stylesheet" href="styles.css">
+    <!-- Draws the page in the OS theme before the body parses, then follows it. -->
+    <script src="../node_modules/@diamonddigitaldev/electron-kit/page/theme.js"></script>
 </head>
-
 <body>
-    <div id="app-container">
-        <button id="openFile" class="btn btn-primary">Open File</button>
+    <!-- kit.ui.mountShell() (renderer.js) builds the frame around these sections. -->
+    <section id="player-view"></section>
+    <section id="queue-view"></section>
 
-        <div id="main-content">
-            <h2 id="now-playing" class="text-center mb-4">No File Selected</h2>
-            <div id="media-container">
-                <img id="logo" src="./assets/diamondmediaplayer.png" alt="Diamond Media Player Logo">
-                <video id="videoPlayer" class="d-none"></video>
-                <canvas id="visualiser-canvas" class="d-none"></canvas>
-                <div id="meters-container">
-                    <canvas id="left-gain-canvas" class="gain-canvas d-none"></canvas>
-                    <canvas id="right-gain-canvas" class="gain-canvas d-none"></canvas>
-                </div>
-            </div>
-            <div id="lufs-display" class="d-none">Please select a file to play...</div>
-        </div>
-
-        <div id="controls" class="d-none" data-bs-theme="dark">
-            <div class="playback-controls-container">
-                <div class="slider-group">
-                    <label for="tempoSlider">Tempo</label>
-                    <input type="range" id="tempoSlider" min="50" max="150" value="100" step="1" orient="vertical">
-                    <span id="tempoValue" class="slider-value">100%</span>
-                </div>
-                <div class="slider-group">
-                    <label for="pitchSlider">Pitch</label>
-                    <input type="range" id="pitchSlider" min="-12" max="12" value="0" step="0.1" orient="vertical">
-                    <span id="pitchValue" class="slider-value">0.0</span>
-                </div>
-                <div class="playback-controls-buttons">
-                    <button id="linkButton" class="control-button linked" title="Link tempo and pitch">
-                        <i class="material-icons-round">link</i>
-                    </button>
-                    <button id="resetPlaybackButton" class="control-button" title="Reset tempo and pitch">
-                        <i class="material-icons-round">restart_alt</i>
-                    </button>
-                </div>
-            </div>
-            <div class="controls-wrapper">
-                <p id="currentFile" class="text-center">[title]</p>
-                <div class="progress-bar-container">
-                    <span id="current-time">00:00</span>
-                    <div id="progress-bar">
-                        <div id="progress"></div>
-                    </div>
-                    <span id="remaining-time">00:00</span>
-                </div>
-                <div class="buttons-container">
-                    <button id="prevButton" class="control-button" title="Previous" disabled><i
-                            class="material-icons-round">skip_previous</i></button>
-                    <button id="playPauseButton" class="control-button" title="Play/Pause"><i
-                            class="material-icons-round">play_circle</i></button>
-                    <button id="nextButton" class="control-button" title="Next" disabled><i
-                            class="material-icons-round">skip_next</i></button>
-                    <button id="loopButton" class="control-button" title="Loop"><i
-                            class="material-icons-round">repeat</i></button>
-                </div>
-                <audio id="audioPlayer" class="d-none"></audio>
-            </div>
-            <div class="volume-container">
-                <i class="material-icons-round volume-icon">volume_up</i>
-                <input type="range" id="volumeSlider" min="0" max="100" value="100" orient="vertical">
-                <span id="volumeValue" class="slider-value">100%</span>
-            </div>
-        </div>
-        <div id="drop-area" class="d-none">
-            <div class="drop-area-text">
-                <p>Drop file to play...</p>
-            </div>
-        </div>
-    </div>
+    <script src="../node_modules/@diamonddigitaldev/electron-kit/page/kit.js"></script>
     <script src="renderer.js"></script>
 </body>
-
 </html>
