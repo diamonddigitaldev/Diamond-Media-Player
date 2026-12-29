@@ -32,20 +32,12 @@ test("1.2.6's settings are there after the update, and are carried over once", a
 
 test("a second launch never reads or writes the settings", async ({ player }) => {
     const page = await player.launch();
-    await expect(page.getByText("Drag & Drop a File Here")).toBeVisible();
+    // The first launch's own uses show that they're noted.
+    expect(player.settingsUses("first")).toContain("readFileSync");
 
-    // What a second launch could find if it read the file halfway through a save.
-    const half = "{\"settings\": {\"volume\": 4";
-    fs.writeFileSync(player.settingsFile, half);
-    const written = fs.statSync(player.settingsFile).mtimeMs;
     expect(await player.launchAgain([player.addFile("song.mp3")])).toBe(0);
     await expectPlaying(page, "song.mp3");
-    expect(fs.readFileSync(player.settingsFile, "utf8")).toBe(half);
-    expect(fs.statSync(player.settingsFile).mtimeMs).toBe(written);
-    expect(fs.readdirSync(player.profile)).not.toContain("config.damaged.json");
-
-    // Put right before the app saves its window's place as it closes.
-    fs.writeFileSync(player.settingsFile, "{}");
+    expect(player.settingsUses("again")).toEqual(["started"]);
 });
 
 test("the app opens with its defaults when the settings file is damaged, and keeps the file", async ({ player }) => {

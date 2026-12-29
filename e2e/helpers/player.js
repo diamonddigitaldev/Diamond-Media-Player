@@ -19,6 +19,7 @@ const { MEDIA } = require("./media");
 
 const APP_DIR = path.join(__dirname, "..", "..");
 const QUIET = path.join(__dirname, "quiet.cjs");
+const WATCH_SETTINGS = path.join(__dirname, "watch-settings.cjs");
 
 /** Some shells set ELECTRON_RUN_AS_NODE, which makes Electron run as plain Node. */
 function appEnv() {
@@ -58,6 +59,21 @@ class Player {
         return path.join(this.profile, "config.json");
     }
 
+    /** The environment for a launch whose every use of the settings file is noted, for settingsUses(). */
+    #watched(name) {
+        return {
+            ...appEnv(),
+            NODE_OPTIONS: `--require "${WATCH_SETTINGS.replaceAll("\\", "/")}"`,
+            DMP_TEST_SETTINGS: this.settingsFile,
+            DMP_TEST_USES: path.join(this.root, `${name}.txt`),
+        };
+    }
+
+    /** What a launch did with the settings file, after "started". Launches are "first" and "again". */
+    settingsUses(name) {
+        return fs.readFileSync(path.join(this.root, `${name}.txt`), "utf8").trim().split("\n");
+    }
+
     #switches() {
         const netLog = path.join(this.root, `netlog-${this.netLogs.length + 1}.json`);
         this.netLogs.push(netLog);
@@ -74,7 +90,7 @@ class Player {
             executablePath: require("electron"),
             args: ["-r", QUIET, ...this.#switches(), APP_DIR, ...args],
             cwd,
-            env: appEnv(),
+            env: this.#watched("first"),
             colorScheme,
         });
         this.runs.push(this.app);
@@ -92,7 +108,7 @@ class Player {
     async launchAgain(args = [], { cwd = this.root } = {}) {
         // Playwright turns Chromium's sandbox off on Linux, where it needs setting up as root.
         const noSandbox = process.platform === "linux" ? ["--no-sandbox"] : [];
-        const child = spawn(require("electron"), [...noSandbox, ...this.#switches(), APP_DIR, ...args], { cwd, env: appEnv(), stdio: "ignore" });
+        const child = spawn(require("electron"), [...noSandbox, ...this.#switches(), APP_DIR, ...args], { cwd, env: this.#watched("again"), stdio: "ignore" });
         const timer = setTimeout(() => child.kill(), 30_000);
         const [code] = await once(child, "exit");
         clearTimeout(timer);
