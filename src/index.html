@@ -16,8 +16,35 @@
 </head>
 <body>
     <!-- kit.ui.mountShell() (renderer.js) builds the frame around these sections. -->
-    <section id="player-view"></section>
-    <section id="queue-view"></section>
+    <div id="toolbar">
+        <button id="open-file" type="button" class="btn btn-sm btn-secondary tool-button">
+            <span class="material-icons-round" aria-hidden="true">folder_open</span><span class="tool-label">Open File</span>
+        </button>
+    </div>
+
+    <section id="player-view">
+        <div id="player-empty"></div>
+        <div id="player-problem" class="player-message" role="alert" hidden>
+            <span class="material-icons-round" aria-hidden="true">error_outline</span>
+            <h2>This File Can't Be Played</h2>
+            <p id="problem-text"></p>
+        </div>
+        <figure id="player-media" hidden>
+            <div id="picture">
+                <!-- One element plays songs and videos both. The controls are the browser's own. -->
+                <video id="media" controls controlslist="nodownload noremoteplayback" disableremoteplayback></video>
+                <span id="song-icon" class="material-icons-round" aria-hidden="true" hidden>music_note</span>
+            </div>
+            <figcaption id="media-name"></figcaption>
+        </figure>
+    </section>
+
+    <section id="queue-view">
+        <div class="player-message">
+            <span class="material-icons-round" aria-hidden="true">queue_music</span>
+            <h2>Nothing queued yet</h2>
+        </div>
+    </section>
 
     <script src="../node_modules/@diamonddigitaldev/electron-kit/page/kit.js"></script>
     <script src="renderer.js"></script>

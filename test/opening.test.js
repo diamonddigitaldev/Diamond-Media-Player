@@ -1,0 +1,89 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { pathToFileURL } = require("url");
+const { filesNamed, fullPath, openFirst, createOpener } = require("../src/core/opening");
+
+/** A folder of the test's own, with these files in it. */
+function folderWith(t, ...names) {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "dmp-unit-"));
+    t.after(() => fs.rmSync(folder, { recursive: true }));
+    for (const name of names) fs.writeFileSync(path.join(folder, name), "");
+    return folder;
+}
+
+test("a command line's files are what isn't a switch, or the app's own folder from source", () => {
+    const appPath = path.resolve("/apps/player");
+    const source = { cwd: appPath, isPackaged: false, appPath };
+    assert.deepEqual(filesNamed(["electron", ".", "--mute-audio", "song.mp3", ""], source), ["song.mp3"]);
+    assert.deepEqual(filesNamed(["electron", appPath, "song.mp3"], { ...source, cwd: path.resolve("/music") }), ["song.mp3"]);
+    assert.deepEqual(filesNamed(["player.exe", "a.mp3", "b.mp3"], { ...source, isPackaged: true }), ["a.mp3", "b.mp3"]);
+});
+
+test("on Windows, a file is found however it's named", () => {
+    const cases = [
+        ["song.mp3", "C:\\Music\\song.mp3"],
+        ["..\\song.mp3", "C:\\song.mp3"],
+        ["D:\\song.mp3", "D:\\song.mp3"],
+        ["\\\\?\\C:\\Music\\song.mp3", "C:\\Music\\song.mp3"],
+        ["\\\\?\\UNC\\nas\\music\\song.mp3", "\\\\nas\\music\\song.mp3"],
+        ["\\\\nas\\music\\song.mp3", "\\\\nas\\music\\song.mp3"],
+        ["file:///C:/Music/my%20song.mp3", "C:\\Music\\my song.mp3"],
+        ["file:///C:/Music/100%25.mp3", "C:\\Music\\100%.mp3"],
+        ["file:///C:/Music/100%.mp3", "C:\\Music\\100%.mp3"],
+        ["FILE:///C:/Music/a%23b.mp3", "C:\\Music\\a#b.mp3"],
+        ["100%25.mp3", "C:\\Music\\100%25.mp3"],
+    ];
+    for (const [named, file] of cases) assert.equal(fullPath(named, "C:\\Music", true), file, named);
+});
+
+test("on Linux, a file is found however it's named", () => {
+    const cases = [
+        ["song.mp3", "/music/song.mp3"],
+        ["/films/a.mp4", "/films/a.mp4"],
+        ["file:///films/my%20film.mp4", "/films/my film.mp4"],
+        ["file:///films/100%25.mp4", "/films/100%.mp4"],
+    ];
+    for (const [named, file] of cases) assert.equal(fullPath(named, "/music", false), file, named);
+    assert.equal(fullPath("file://nas/films/a.mp4", "/music", false), null, "another computer's address");
+});
+
+test("a file's address keeps every character of its name", async (t) => {
+    const name = "50% off #1 é.mp3";
+    const folder = folderWith(t, name);
+    assert.deepEqual(await openFirst([name], folder), { name, url: pathToFileURL(path.join(folder, name)).href });
+});
+
+test("a file named with other capitals is given its real name", async (t) => {
+    const folder = folderWith(t, "Song.mp3");
+    const opened = await openFirst(["SONG.MP3"], folder);
+    // Only where the system treats the two as one file.
+    if (fs.existsSync(path.join(folder, "SONG.MP3"))) assert.deepEqual(opened, { name: "Song.mp3", url: pathToFileURL(path.join(folder, "Song.mp3")).href });
+    else assert.deepEqual(opened, { problem: "Couldn't find SONG.MP3." });
+});
+
+test("the first file that can be opened is, and a problem is given only when none can", async (t) => {
+    const folder = folderWith(t, "song.mp3");
+    assert.equal((await openFirst(["gone.mp3", "song.mp3"], folder)).name, "song.mp3");
+    assert.deepEqual(await openFirst(["gone.mp3", "also gone.mp3"], folder), { problem: "Couldn't find gone.mp3." });
+    assert.deepEqual(await openFirst([folder], folder), { problem: `${path.basename(folder)} is a folder. Open a file instead.` });
+});
+
+test("an opening waits for the page, and the newest one wins", async (t) => {
+    const folder = folderWith(t, "a.mp3", "b.mp3", "c.mp3");
+    const sent = [];
+    const opener = createOpener((opened) => sent.push(opened.name));
+
+    await Promise.all([opener.open(["a.mp3"], folder), opener.open(["b.mp3"], folder)]);
+    assert.deepEqual(sent, []);
+    assert.equal(opener.take().name, "b.mp3");
+    assert.equal(opener.take(), null, "handed over once");
+
+    await opener.open(["c.mp3"], folder);
+    await opener.open([], folder);
+    assert.deepEqual(sent, ["c.mp3"]);
+});

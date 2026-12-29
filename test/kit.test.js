@@ -6,13 +6,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { assertAccentContrast } = require("@diamonddigitaldev/electron-kit/testing");
+const { assertAccentContrast, assertNoBareAccelerators } = require("@diamonddigitaldev/electron-kit/testing");
+const { menuItems } = require("../src/menu");
 
 const ROOT = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 
 test("the accent meets WCAG 2.2 AA in both themes", () => {
     assertAccentContrast(path.join(ROOT, "src", "styles", "accent.css"));
+});
+
+test("every menu shortcut has a modifier or is a function key", () => {
+    assertNoBareAccelerators(menuItems({ openFile: () => {} }));
 });
 
 test("the settings folder keeps 1.x's name", () => {

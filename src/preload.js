@@ -1,8 +1,23 @@
 "use strict";
 
 // The app's own bridge, window.electronAPI. It runs sandboxed, where only
-// "electron" can be required: anything else leaves the bridge undefined.
+// "electron" can be required: anything else leaves the bridge undefined. So the
+// channels are a copy of constants.js's, which test/preload.test.js checks.
 
-const { contextBridge } = require("electron");
+const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("electronAPI", {});
+const IPC = {
+    MEDIA_TAKE_WAITING: "media:take-waiting",
+    MEDIA_BROWSE: "media:browse",
+    MEDIA_OPEN_DROPPED: "media:open-dropped",
+    MEDIA_OPENED: "media:opened",
+};
+
+contextBridge.exposeInMainWorld("electronAPI", {
+    takeWaiting: () => ipcRenderer.invoke(IPC.MEDIA_TAKE_WAITING),
+    browse: () => ipcRenderer.invoke(IPC.MEDIA_BROWSE),
+    openDropped: (files) => ipcRenderer.invoke(IPC.MEDIA_OPEN_DROPPED, files),
+    onOpened: (callback) => {
+        ipcRenderer.on(IPC.MEDIA_OPENED, (_event, opened) => callback(opened));
+    },
+});

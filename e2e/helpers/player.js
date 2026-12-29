@@ -15,6 +15,8 @@ const path = require("path");
 const { _electron: electron, expect, test: base } = require("@playwright/test");
 const { netLogSwitches, assertNoOutsideLookups } = require("@diamonddigitaldev/electron-kit/testing");
 
+const { MEDIA } = require("./media");
+
 const APP_DIR = path.join(__dirname, "..", "..");
 const QUIET = path.join(__dirname, "quiet.cjs");
 
@@ -34,6 +36,22 @@ class Player {
         fs.mkdirSync(this.folder);
         this.runs = [];
         this.netLogs = [];
+    }
+
+    /** A copy of one of the made files (media.js) in this test's folder, under this name. Returns its path. */
+    addFile(name, made = path.extname(name) === ".mp4" ? "video.mp4" : "song.mp3") {
+        const file = path.join(this.folder, name);
+        fs.copyFileSync(path.join(MEDIA, made), file);
+        return file;
+    }
+
+    /** Write the settings file, as an earlier version left it. */
+    writeSettings(settings) {
+        fs.writeFileSync(this.settingsFile, typeof settings === "string" ? settings : JSON.stringify(settings));
+    }
+
+    readSettings() {
+        return JSON.parse(fs.readFileSync(this.settingsFile, "utf8"));
     }
 
     get settingsFile() {
@@ -104,4 +122,31 @@ const test = base.extend({
     },
 });
 
-module.exports = { test, expect, APP_DIR };
+/** Check a file is playing: its name shows, its sound is decoded and its time moves on. */
+async function expectPlaying(page, name) {
+    await expect(page.locator("#media-name")).toHaveText(name);
+    const state = () => page.locator("#media").evaluate((media) => ({
+        playing: !media.paused && media.currentTime > 0.2, sound: media.webkitAudioDecodedByteCount > 0, error: media.error?.message ?? null,
+    }));
+    await expect.poll(state, { timeout: 15_000 }).toEqual({ playing: true, sound: true, error: null });
+}
+
+/** Drop files from disk on the Player section, as a person drags them from a folder. */
+async function dropFiles(page, files) {
+    const picker = await page.evaluateHandle(() => {
+        const input = document.createElement("input");
+        Object.assign(input, { type: "file", multiple: true, hidden: true });
+        document.body.append(input);
+        return input;
+    });
+    await picker.asElement().setInputFiles(files);
+    const dataTransfer = await page.evaluateHandle((input) => {
+        const transfer = new DataTransfer();
+        for (const file of input.files) transfer.items.add(file);
+        input.remove();
+        return transfer;
+    }, picker);
+    for (const type of ["dragenter", "dragover", "drop"]) await page.locator("#player-view").dispatchEvent(type, { dataTransfer });
+}
+
+module.exports = { test, expect, expectPlaying, dropFiles };
