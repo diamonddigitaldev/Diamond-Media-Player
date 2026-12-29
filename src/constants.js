@@ -7,11 +7,11 @@
 const APP_NAME = "Diamond Media Player";
 
 const IPC = {
-    // Page to main: the page can take files now. Answers with the opening that was waiting, or null.
+    // Page to main: the page can take files now. Answers with a list of what was waiting.
     MEDIA_TAKE_WAITING: "media:take-waiting",
     // Page to main: show the Open dialog.
     MEDIA_BROWSE: "media:browse",
-    // Page to main: open the first of some dropped files, string[].
+    // Page to main: open one of some dropped files, string[].
     MEDIA_OPEN_DROPPED: "media:open-dropped",
     // Main to page: { name, url } to play, or { problem } to show.
     MEDIA_OPENED: "media:opened",
