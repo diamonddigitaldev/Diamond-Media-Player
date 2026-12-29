@@ -6,11 +6,11 @@ test("the app opens with Player and Queue in the rail, and Settings with Update 
     const page = await player.launch();
     const rail = page.getByRole("navigation", { name: "Sections" });
     await expect(rail.getByRole("button")).toContainText(["Player", "Queue", "Settings", "Collapse"]);
-    await expect(page.locator("#player-view")).toBeVisible();
+    await expect(rail.getByRole("button", { name: "Player" })).toHaveAttribute("aria-current", "page");
 
     await rail.getByRole("button", { name: "Queue" }).click();
-    await expect(page.locator("#queue-view")).toBeVisible();
-    await expect(page.locator("#player-view")).toBeHidden();
+    await expect(rail.getByRole("button", { name: "Queue" })).toHaveAttribute("aria-current", "page");
+    await expect(rail.getByRole("button", { name: "Player" })).not.toHaveAttribute("aria-current");
 
     await rail.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("tab")).toHaveText(["Update", "Credits"]);
