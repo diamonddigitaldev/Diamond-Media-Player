@@ -121,6 +121,7 @@ test("a file that can't be played says so, and the next one plays", async ({ pla
     await expect(page.getByRole("heading", { name: "This File Can't Be Played" })).toBeVisible();
     await expect(page.getByText("broken.mp3 has no sound or picture the player can read.")).toBeVisible();
     await expect(page.locator("#media")).toBeHidden();
+    expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("none");
 
     await player.launchAgain([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");
@@ -131,9 +132,12 @@ test("a file can be paused, played on and moved through from the keyboard", asyn
     const page = await player.launch([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");
     const media = page.locator("#media");
+    const shownToSystem = () => page.evaluate(() => navigator.mediaSession.playbackState);
+    expect(await shownToSystem()).toBe("playing");
     await media.focus();
     await page.keyboard.press("Space");
     await expect.poll(() => media.evaluate((m) => m.paused)).toBe(true);
+    await expect.poll(shownToSystem).toBe("paused");
     const before = await media.evaluate((m) => m.currentTime);
     // Chromium's own controls move by a hundredth of the file, 0.6 s of this one.
     await page.keyboard.press("ArrowRight");

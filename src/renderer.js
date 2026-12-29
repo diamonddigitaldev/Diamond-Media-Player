@@ -71,6 +71,8 @@ for (const event of ["play", "pause", "emptied"]) media.addEventListener(event, 
 media.addEventListener("error", () => {
     problemText.textContent = `${mediaName.textContent} has no sound or picture the player can read.`;
     showPart(problem);
+    // A file that fails to load still counts as playing.
+    navigator.mediaSession.playbackState = "none";
 });
 
 // -- The volume, kept for the next launch -------------------------------------------

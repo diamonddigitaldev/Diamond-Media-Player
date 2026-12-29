@@ -78,7 +78,9 @@ test("an opening waits for the page, and the newest one wins", async (t) => {
     const sent = [];
     const opener = createOpener((opened) => sent.push(opened.name));
 
-    await Promise.all([opener.open(["a.mp3"], folder), opener.open(["b.mp3"], folder)]);
+    // The first is the slower, with files to look for before its own.
+    const missing = Array.from({ length: 100 }, (_, i) => `gone ${i}.mp3`);
+    await Promise.all([opener.open([...missing, "a.mp3"], folder), opener.open(["b.mp3"], folder)]);
     assert.deepEqual(sent, []);
     assert.deepEqual(opener.take().map(({ name }) => name), ["b.mp3"]);
     assert.deepEqual(opener.take(), [], "handed over once");

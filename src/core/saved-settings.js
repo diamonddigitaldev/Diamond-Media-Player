@@ -55,7 +55,7 @@ function setAsideIfDamaged(file) {
     try {
         fs.renameSync(file, kept);
     } catch {
-        // Another program can hold either file, which stops a rename but not always a copy.
+        // Something is in the way of the new name, such as another program using that file.
         kept = file.replace(/\.json$/, `.damaged-${Date.now()}.json`);
         fs.copyFileSync(file, kept);
         fs.writeFileSync(file, "{}");
