@@ -87,6 +87,15 @@ test("dropped files play the first", async ({ player }) => {
     await expectPlaying(page, "first.mp4");
 });
 
+test("a file dropped on another section plays, and the cover with it doesn't", async ({ player }) => {
+    const page = await player.launch();
+    await page.getByRole("button", { name: "Queue", exact: true }).click();
+    await expect(page.getByText("Nothing queued yet")).toBeVisible();
+    await dropFiles(page, [player.addFile("cover.jpg", "damaged.mp3"), player.addFile("song.mp3")], "#queue-view");
+    await expectPlaying(page, "song.mp3");
+    await expect(page.locator("#media")).toBeVisible();
+});
+
 test("Open File in the menu plays the file chosen, and opens in that folder next time", async ({ player }) => {
     const page = await player.launch();
     await answerDialog(player, player.addFile("song.mp3"));

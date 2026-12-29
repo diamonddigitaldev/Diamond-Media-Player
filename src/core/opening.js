@@ -7,6 +7,8 @@ const fs = require("fs/promises");
 const path = require("path");
 const { fileURLToPath, pathToFileURL } = require("url");
 
+const { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } = require("../constants");
+
 const ON_WINDOWS = process.platform === "win32";
 
 /**
@@ -74,14 +76,17 @@ async function openOne(named, cwd) {
     }
 }
 
+const isMedia = (named) => [...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS].includes(path.extname(named).slice(1).toLowerCase());
+
 /**
- * The first of some files that can be opened, or else why the first can't.
+ * The first of some files that can be opened, or else why the first can't. Songs
+ * and videos come before anything else, such as the cover dropped with an album.
  * @param {string[]} named
  * @param {string} cwd
  */
 async function openFirst(named, cwd) {
     let problem = null;
-    for (const one of named) {
+    for (const one of [...named.filter(isMedia), ...named.filter((each) => !isMedia(each))]) {
         const opened = await openOne(one, cwd);
         if (opened.url) return opened;
         problem ??= opened;
@@ -91,28 +96,36 @@ async function openFirst(named, cwd) {
 
 /**
  * Hands each opening to the page, or keeps it until the page can take it. The
- * newest wins: a slow one never replaces a file opened after it.
+ * newest file wins: a slow one never replaces a file opened after it. A problem
+ * is always passed on, and never costs a file its turn.
  * @param {(opened: object) => void} send
  */
 function createOpener(send) {
+    let started = 0;
     let newest = 0;
-    let waiting = null;
+    let file = null;
+    let problems = [];
     let pageReady = false;
     return {
         async open(named, cwd) {
             if (named.length === 0) return;
-            const id = ++newest;
+            const id = ++started;
             const opened = await openFirst(named, cwd);
-            if (id !== newest) return;
+            if (opened.url) {
+                if (id < newest) return;
+                newest = id;
+            }
             if (pageReady) send(opened);
-            else waiting = opened;
+            else if (opened.url) file = opened;
+            else problems.push(opened);
         },
-        /** The page is ready: what's waiting for it, or null. */
+        /** The page is ready: everything waiting for it, at most one of them a file. */
         take() {
             pageReady = true;
-            const opened = waiting;
-            waiting = null;
-            return opened;
+            const waiting = file ? [file, ...problems] : problems;
+            file = null;
+            problems = [];
+            return waiting;
         },
     };
 }

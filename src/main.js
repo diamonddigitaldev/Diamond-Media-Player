@@ -52,15 +52,20 @@ async function browse() {
     };
     const { canceled, filePaths } = await dialog.showOpenDialog(kit.windows.main(), options);
     if (canceled || filePaths.length === 0) return;
-    kit.settings.set({ lastOpenedDirectory: path.dirname(filePaths[0]) });
     await opener.open(filePaths, "");
+    try {
+        kit.settings.set({ lastOpenedDirectory: path.dirname(filePaths[0]) });
+    } catch (err) {
+        kit.log.warn(`Couldn't save the folder last opened: ${err.code ?? err.name}`);
+    }
 }
 
 // A second launch has handed its command line to the first and is quitting. It
 // must never reach the settings, which the first may be saving.
 if (kit.primary) {
     // kit-gap: https://github.com/diamonddigitaldev/electron-kit/issues/112
-    if (setAsideIfDamaged(settingsFile)) kit.log.warn("The settings file was damaged. It's kept as config.damaged.json, and the settings start again.");
+    const damaged = setAsideIfDamaged(settingsFile);
+    if (damaged) kit.log.warn(`The settings file was damaged. It's kept as ${damaged}, and the settings start again.`);
 
     // kit-gap: https://github.com/diamonddigitaldev/electron-kit/issues/113
     // The kit's own files option waits 500 ms, and doesn't take a relative path or a file:// address.

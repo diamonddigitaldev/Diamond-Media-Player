@@ -1,8 +1,9 @@
 "use strict";
 
-// Loaded into a launch before anything else, through NODE_OPTIONS. Notes each
-// use of the settings file, or of one beside it with a name starting the same,
-// so a test can tell a launch that never touched it from one that read it.
+// Loaded into a launch before the app's own code: by quiet.cjs into the first,
+// and through NODE_OPTIONS into a second. Notes each use of the settings file, or
+// of one beside it with a name starting the same, so a test can tell a launch
+// that never touched it from one that read it.
 
 const fs = require("fs");
 const { syncBuiltinESMExports } = require("module");

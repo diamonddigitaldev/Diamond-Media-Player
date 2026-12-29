@@ -47,6 +47,7 @@ jobs:
 
       # Electron downloads its build the first time it's asked where it is.
       - name: Install dependencies, FFmpeg and Electron
+        shell: bash # PowerShell would carry on past a command that failed.
         run: |
           npm ci
           node -e "require('fs').accessSync(require('ffmpeg-static'))"

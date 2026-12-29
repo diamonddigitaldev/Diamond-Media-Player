@@ -80,10 +80,34 @@ test("an opening waits for the page, and the newest one wins", async (t) => {
 
     await Promise.all([opener.open(["a.mp3"], folder), opener.open(["b.mp3"], folder)]);
     assert.deepEqual(sent, []);
-    assert.equal(opener.take().name, "b.mp3");
-    assert.equal(opener.take(), null, "handed over once");
+    assert.deepEqual(opener.take().map(({ name }) => name), ["b.mp3"]);
+    assert.deepEqual(opener.take(), [], "handed over once");
 
     await opener.open(["c.mp3"], folder);
     await opener.open([], folder);
     assert.deepEqual(sent, ["c.mp3"]);
+});
+
+test("songs and videos are tried before other files", async (t) => {
+    const folder = folderWith(t, "cover.jpg", "Song.MP3", "odd.xyz");
+    assert.equal((await openFirst(["cover.jpg", "Song.MP3"], folder)).name, "Song.MP3");
+    assert.equal((await openFirst(["odd.xyz", "gone.mp3"], folder)).name, "odd.xyz");
+});
+
+test("a file that can't be opened never costs another its turn", async (t) => {
+    const folder = folderWith(t, "a.mp3");
+    const missing = { problem: "Couldn't find gone.mp3." };
+    for (const order of [["a.mp3", "gone.mp3"], ["gone.mp3", "a.mp3"]]) {
+        const sent = [];
+        const opener = createOpener((opened) => sent.push(opened));
+        await Promise.all(order.map((name) => opener.open([name], folder)));
+        const waiting = opener.take();
+        assert.equal(waiting[0].name, "a.mp3");
+        assert.deepEqual(waiting.slice(1), [missing]);
+
+        await Promise.all(order.map((name) => opener.open([name], folder)));
+        assert.equal(sent.length, 2);
+        assert.ok(sent.some(({ name }) => name === "a.mp3"));
+        assert.ok(sent.some(({ problem }) => problem === missing.problem));
+    }
 });

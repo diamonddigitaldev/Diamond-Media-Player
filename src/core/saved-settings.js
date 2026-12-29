@@ -4,6 +4,7 @@
 // electron-kit keeps its own under "settings".
 
 const fs = require("fs");
+const path = require("path");
 const { SETTINGS_DEFAULTS, SETTINGS_CHECKS } = require("../constants");
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -45,13 +46,21 @@ function readOldSettings(file) {
 
 /**
  * Put a damaged settings file aside, so the app opens with its defaults.
- * Returns whether it was damaged.
+ * Returns the name it's kept under, or null when it wasn't damaged.
  * @param {string} file
  */
 function setAsideIfDamaged(file) {
-    if (readFile(file) !== undefined) return false;
-    fs.renameSync(file, file.replace(/\.json$/, ".damaged.json"));
-    return true;
+    if (readFile(file) !== undefined) return null;
+    let kept = file.replace(/\.json$/, ".damaged.json");
+    try {
+        fs.renameSync(file, kept);
+    } catch {
+        // Another program can hold either file, which stops a rename but not always a copy.
+        kept = file.replace(/\.json$/, `.damaged-${Date.now()}.json`);
+        fs.copyFileSync(file, kept);
+        fs.writeFileSync(file, "{}");
+    }
+    return path.basename(kept);
 }
 
 module.exports = { readOldSettings, setAsideIfDamaged };

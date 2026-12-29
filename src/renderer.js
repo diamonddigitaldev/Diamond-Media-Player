@@ -24,7 +24,8 @@ const shell = ui.mountShell({
 
 // -- Opening a file ---------------------------------------------------------------
 
-const { zone } = ui.dropZone(playerView, {
+// A file can be dropped anywhere in the window, whichever section is showing.
+const { zone } = ui.dropZone(document.body, {
     icon: "play_circle",
     label: "Drag & Drop a File Here",
     browseLabel: "Select File",
@@ -60,6 +61,13 @@ media.addEventListener("loadedmetadata", () => {
     songIcon.hidden = media.videoWidth > 0;
 });
 
+// Without this, files of 5 seconds or less aren't in Windows' media controls.
+const showPlaybackState = () => {
+    navigator.mediaSession.playbackState = media.paused ? "paused" : "playing";
+};
+// Loading a file stops the last one with "emptied", not "pause".
+for (const event of ["play", "pause", "emptied"]) media.addEventListener(event, showPlaybackState);
+
 media.addEventListener("error", () => {
     problemText.textContent = `${mediaName.textContent} has no sound or picture the player can read.`;
     showPart(problem);
@@ -80,6 +88,5 @@ window.kitAPI.getSettings().then(async ({ volume }) => {
     media.volume = volume / 100;
     savedVolume = volume;
     app.onOpened(play);
-    const waiting = await app.takeWaiting();
-    if (waiting) play(waiting);
+    for (const opened of await app.takeWaiting()) play(opened);
 });

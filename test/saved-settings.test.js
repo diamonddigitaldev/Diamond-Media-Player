@@ -44,12 +44,22 @@ test("no file means no old settings", (t) => {
 test("a damaged settings file is put aside, and a good or missing one is left alone", (t) => {
     for (const text of ["", "{\"volume\": 3", "null", "[1]"]) {
         const file = settingsFile(t, text);
-        assert.equal(setAsideIfDamaged(file), true, JSON.stringify(text));
+        assert.equal(setAsideIfDamaged(file), "config.damaged.json", JSON.stringify(text));
         assert.equal(fs.existsSync(file), false);
         assert.equal(fs.readFileSync(file.replace("config.json", "config.damaged.json"), "utf8"), text);
     }
     const good = settingsFile(t, "{\"volume\":3}");
-    assert.equal(setAsideIfDamaged(good), false);
+    assert.equal(setAsideIfDamaged(good), null);
     assert.equal(fs.readFileSync(good, "utf8"), "{\"volume\":3}");
-    assert.equal(setAsideIfDamaged(settingsFile(t)), false);
+    assert.equal(setAsideIfDamaged(settingsFile(t)), null);
+});
+
+test("a damaged settings file that can't be renamed is copied, and emptied", (t) => {
+    const file = settingsFile(t, "{");
+    // A folder in the way stops the rename.
+    fs.mkdirSync(path.join(path.dirname(file), "config.damaged.json", "in the way"), { recursive: true });
+    const kept = setAsideIfDamaged(file);
+    assert.match(kept, /^config\.damaged-\d+\.json$/);
+    assert.equal(fs.readFileSync(path.join(path.dirname(file), kept), "utf8"), "{");
+    assert.equal(fs.readFileSync(file, "utf8"), "{}");
 });

@@ -3,6 +3,9 @@
 // Loaded into the app before its own code. The tests' windows open without
 // taking the focus, so they don't interrupt whoever is using the computer.
 
+// Playwright drops NODE_OPTIONS, so the first launch gets this here.
+require("./watch-settings.cjs");
+
 const { app } = require("electron");
 
 // "-r <this file>" is in the app's argv, where it would look like a file to open.

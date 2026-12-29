@@ -147,8 +147,8 @@ async function expectPlaying(page, name) {
     await expect.poll(state, { timeout: 15_000 }).toEqual({ playing: true, sound: true, error: null });
 }
 
-/** Drop files from disk on the Player section, as a person drags them from a folder. */
-async function dropFiles(page, files) {
+/** Drop files from disk on part of the page, as a person drags them from a folder. */
+async function dropFiles(page, files, on = "#player-view") {
     const picker = await page.evaluateHandle(() => {
         const input = document.createElement("input");
         Object.assign(input, { type: "file", multiple: true, hidden: true });
@@ -162,7 +162,7 @@ async function dropFiles(page, files) {
         input.remove();
         return transfer;
     }, picker);
-    for (const type of ["dragenter", "dragover", "drop"]) await page.locator("#player-view").dispatchEvent(type, { dataTransfer });
+    for (const type of ["dragenter", "dragover", "drop"]) await page.locator(on).dispatchEvent(type, { dataTransfer });
 }
 
 module.exports = { test, expect, expectPlaying, dropFiles };

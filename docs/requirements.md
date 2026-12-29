@@ -19,6 +19,7 @@ What the app does, with the test that checks each one. A feature is added here i
 | Opening | Takes other capitals on Windows | `e2e/opening.spec.js`: on Windows, a file named with other capitals plays under its real name |
 | Opening | Takes `\\?\` paths on Windows | `e2e/opening.spec.js`: on Windows, a \\?\ path plays |
 | Opening | Plays a dropped file | `e2e/opening.spec.js`: dropped files play the first |
+| Opening | Takes a drop on any section, and tries songs and videos first | `e2e/opening.spec.js`: a file dropped on another section plays, and the cover with it doesn't |
 | Opening | Open File plays the file chosen, and remembers its folder | `e2e/opening.spec.js`: Open File in the menu plays the file chosen, and opens in that folder next time |
 | Opening | Says when a file isn't there | `e2e/opening.spec.js`: a file that isn't there says so, and leaves what's playing alone |
 | Playing | Says when a file can't be played | `e2e/opening.spec.js`: a file that can't be played says so, and the next one plays |
