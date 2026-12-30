@@ -1,0 +1,24 @@
+"use strict";
+
+// The files the tests play, made with FFmpeg before the first test, so no
+// one's own media is in the repository.
+
+const { execFileSync } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+
+const MEDIA = path.join(__dirname, "..", ".media");
+const TONE = ["-f", "lavfi", "-i", "sine=440:d=60"];
+const PICTURE = ["-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=60"];
+
+function makeMedia() {
+    fs.rmSync(MEDIA, { recursive: true, force: true });
+    fs.mkdirSync(MEDIA);
+    const make = (name, ...args) => execFileSync(require("ffmpeg-static"), ["-v", "error", ...args, path.join(MEDIA, name)]);
+    make("song.mp3", ...TONE);
+    make("video.mp4", ...PICTURE, ...TONE, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac");
+    fs.writeFileSync(path.join(MEDIA, "damaged.mp3"), "This isn't a song.");
+}
+
+module.exports = makeMedia;
+module.exports.MEDIA = MEDIA;

@@ -1,0 +1,12 @@
+/* The app's colour, the one thing that differs between the apps on the kit.
+   test/kit.test.js checks every pairing in both themes. */
+:root {
+    --accent:            #9740fb;
+    --accent-hover:      #8330e2;
+    --accent-rgb:        151, 64, 251;
+    --accent-contrast:   #fff;
+    --accent-text-light: #7a22db;
+    --accent-text-dark:  #c99cff;
+    --accent-link-light: #7a22db;
+    --accent-link-dark:  #c99cff;
+}

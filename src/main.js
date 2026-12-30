@@ -1,350 +1,94 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, globalShortcut, shell } = require('electron');
-const fs = require('fs');
-const path = require('path');
-const Store = require('electron-store').default;
-const store = new Store({ clearInvalidConfig: true }); // a damaged settings file goes back to defaults
-const { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, FILE_REGEX } = require('./constants');
+"use strict";
 
-let autoUpdater = null;
+const fs = require("fs");
+const path = require("path");
+const { app, dialog } = require("electron");
+const { APP_NAME, IPC, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, SETTINGS_DEFAULTS, SETTINGS_CHECKS } = require("./constants");
+const { menuItems } = require("./menu");
+const { filesNamed, createOpener } = require("./core/opening");
+const { readOldSettings, setAsideIfDamaged } = require("./core/saved-settings");
 
-let mainWindow = null;
+const settingsFile = path.join(app.getPath("userData"), "config.json");
 
-function initAutoUpdater() {
-  autoUpdater = require('electron-updater').autoUpdater;
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+const kit = require("@diamonddigitaldev/electron-kit/main").start({
+    appId: "com.diamonddigitaldev.diamondmediaplayer",
+    // package.json's name also names the settings folder, so it stays as it was in 1.x.
+    name: APP_NAME,
+    log: "file",
+    updates: {},
+    settings: {
+        defaults: SETTINGS_DEFAULTS,
+        checks: SETTINGS_CHECKS,
+        mainOnly: ["lastOpenedDirectory"],
+        version: 1,
+        // kit-gap: https://github.com/diamonddigitaldev/electron-kit/issues/111
+        // The kit hands over its own key only, so 1.x's are read from the file. They're left there, for
+        // anyone who goes back to 1.x.
+        migrate: (settings, from) => (from < 1 ? { ...readOldSettings(settingsFile), ...settings } : settings),
+    },
+    menu: { items: menuItems({ openFile: browse }) },
+    credits: {
+        lines: [
+            ["Created and maintained by ", { text: "Diamond Digital Development", href: "https://diamonddigital.dev" }, "."],
+            ["Logo designed by ", { text: "TheFuturisticIdiot", href: "https://github.com/TheFuturisticIdiot" }, "."],
+            "This software is licensed under the Apache 2.0 license.",
+        ],
+        donate: "https://buymeacoff.ee/willtda",
+    },
+});
 
-  setTimeout(() => {
-    autoUpdater.checkForUpdates().catch(err => {
-      console.log('Update check failed: ' + err.message);
-    });
-  }, 5000);
+const opener = createOpener((opened) => kit.windows.main()?.webContents.send(IPC.MEDIA_OPENED, opened));
 
-  autoUpdater.on('update-available', (info) => {
-    const currentVersion = app.getVersion();
-    const newVersion = info.version;
-
-    dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: 'Update Available',
-      message: 'A new version of Diamond Media Player is available!',
-      detail: `Current version: ${currentVersion}\nNew version: ${newVersion}\n\nWould you like to download and install this update?`,
-      buttons: ['Yes, Update Now', 'No, Later', 'View Changelog'],
-      defaultId: 0,
-      cancelId: 1
-    }).then(result => {
-      if (result.response === 0) {
-        autoUpdater.downloadUpdate();
-      } else if (result.response === 2) {
-        shell.openExternal(`https://github.com/diamonddigitaldev/Diamond-Media-Player/releases/tag/${newVersion}`);
-      }
-    });
-  });
-
-  autoUpdater.on('update-not-available', () => {
-    console.log('No updates available');
-  });
-
-  autoUpdater.on('download-progress', (progress) => {
-    console.log(`Download progress: ${Math.round(progress.percent)}%`);
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: 'Update Ready',
-      message: 'Update downloaded successfully!',
-      detail: `Version ${info.version} is ready to install. The application will restart to complete the update.`,
-      buttons: ['Install Now', 'Install on Quit'],
-      defaultId: 0,
-      cancelId: 1
-    }).then(result => {
-      if (result.response === 0) {
-        autoUpdater.quitAndInstall();
-      }
-    });
-  });
-
-  autoUpdater.on('error', (err) => {
-    console.log('Auto-updater error: ' + err.message);
-  });
+/** Show the Open dialog, in the folder it was last used in, and play what's chosen. */
+async function browse() {
+    const { lastOpenedDirectory } = kit.settings.get();
+    const options = {
+        properties: ["openFile"],
+        filters: [
+            { name: "Audio and Video", extensions: [...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS] },
+            { name: "All Files", extensions: ["*"] },
+        ],
+        defaultPath: lastOpenedDirectory && fs.existsSync(lastOpenedDirectory) ? lastOpenedDirectory : app.getPath("music"),
+    };
+    const { canceled, filePaths } = await dialog.showOpenDialog(kit.windows.main(), options);
+    if (canceled || filePaths.length === 0) return;
+    await opener.open(filePaths, "");
+    try {
+        kit.settings.set({ lastOpenedDirectory: path.dirname(filePaths[0]) });
+    } catch (err) {
+        kit.log.warn(`Couldn't save the folder last opened: ${err.code ?? err.name}`);
+    }
 }
 
-function checkForUpdatesManually() {
-  autoUpdater.checkForUpdates().then(result => {
-    if (!result || !result.updateInfo || result.updateInfo.version === app.getVersion()) {
-      dialog.showMessageBox(mainWindow, {
-        type: 'info',
-        title: 'No Updates',
-        message: 'You\'re up to date!',
-        detail: `Diamond Media Player ${app.getVersion()} is the latest version.`,
-        buttons: ['OK', 'View Changelog']
-      }).then(result => {
-        if (result.response === 1) {
-          shell.openExternal(`https://github.com/diamonddigitaldev/Diamond-Media-Player/releases/tag/${app.getVersion()}`);
-        }
-      });
-    }
-  }).catch(err => {
-    dialog.showMessageBox(mainWindow, {
-      type: 'error',
-      title: 'Update Check Failed',
-      message: 'Could not check for updates.',
-      detail: err.message,
-      buttons: ['OK']
+// A second launch has handed its command line to the first and is quitting. It
+// must never reach the settings, which the first may be saving.
+if (kit.primary) {
+    // kit-gap: https://github.com/diamonddigitaldev/electron-kit/issues/112
+    const damaged = setAsideIfDamaged(settingsFile);
+    if (damaged) kit.log.warn(`The settings file was damaged. It's kept as ${damaged}, and the settings start again.`);
+
+    // kit-gap: https://github.com/diamonddigitaldev/electron-kit/issues/113
+    // The kit's own files option waits 500 ms, and doesn't take a relative path or a file:// address.
+    const openNamed = (argv, cwd) => opener.open(filesNamed(argv, { cwd, isPackaged: app.isPackaged, appPath: app.getAppPath() }), cwd);
+    openNamed(process.argv, process.cwd());
+    app.on("second-instance", (_event, argv, cwd) => openNamed(argv, cwd));
+    app.on("open-file", (event, file) => {
+        event.preventDefault();
+        opener.open([file], "");
     });
-  });
+
+    kit.ipc.handle(IPC.MEDIA_TAKE_WAITING, () => opener.take());
+    kit.ipc.handle(IPC.MEDIA_BROWSE, browse);
+    kit.ipc.handle(IPC.MEDIA_OPEN_DROPPED, (_event, files) => opener.open(files.filter((file) => path.isAbsolute(file)), ""));
 }
 
-function createWindow() {
-  let pendingFileToOpen = null;
-  mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 775,
-    minWidth: 1080,
-    minHeight: 775,
-    fullscreenable: true,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-    },
-    icon: path.join(__dirname, 'assets', 'diamondmediaplayer.ico')
-  });
-
-  let gotTheLock = app.requestSingleInstanceLock();
-  if (!gotTheLock) {
-    app.quit();
-  } else {
-    app.on('second-instance', (event, commandLine, workingDirectory) => {
-      if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.focus();
-      }
-
-      // Extract and handle the file path if provided in command line arguments
-      const filePath = commandLine.find(arg => FILE_REGEX.test(arg));
-      if (filePath) {
-        handleFileOpen(filePath);
-      }
+kit.ready.then(() => {
+    kit.windows.createMain({
+        page: path.join(__dirname, "index.html"),
+        size: { width: 1160, height: 760 },
+        min: { width: 880, height: 600 },
+        title: APP_NAME,
+        icon: path.join(__dirname, "assets", "diamondmediaplayer"),
+        webPreferences: { preload: path.join(__dirname, "preload.js") },
     });
-  }
-
-  function handleFileOpen(filePath) {
-    if (mainWindow && mainWindow.webContents && mainWindow.webContents.isLoadingMainFrame() === false) {
-      mainWindow.webContents.send('selected-file', filePath);
-    } else {
-      pendingFileToOpen = filePath;
-    }
-  }
-
-  function handleOpenDialog() {
-    let lastDir = store.get('lastOpenedDirectory');
-
-    // Validate directory
-    if (!lastDir || !fs.existsSync(lastDir)) {
-      lastDir = app.getPath('music');
-    }
-
-    dialog.showOpenDialog({
-      properties: ['openFile'],
-      filters: [
-        { name: 'Audio', extensions: AUDIO_EXTENSIONS },
-        { name: 'Video', extensions: VIDEO_EXTENSIONS }
-      ],
-      defaultPath: lastDir,
-    }).then(result => {
-      console.log(result);
-      if (!result.canceled) {
-        store.set('lastOpenedDirectory', path.dirname(result.filePaths[0]));
-        handleFileOpen(result.filePaths[0]);
-      }
-    }).catch(err => {
-      console.log(err);
-    });
-  }
-
-  mainWindow.loadFile(path.join(__dirname, 'index.html'));
-  // mainWindow.webContents.openDevTools();
-
-  // Send saved preferences and any pending file to renderer process
-  mainWindow.webContents.on('did-finish-load', () => {
-    mainWindow.webContents.send('load-preferences', store.store);
-    if (pendingFileToOpen) {
-      mainWindow.webContents.send('selected-file', pendingFileToOpen);
-      pendingFileToOpen = null;
-    }
-  });
-
-  // Handle the 'open-file' event
-  app.on('open-file', (event, filePath) => {
-    event.preventDefault();
-    handleFileOpen(filePath);
-  });
-
-  // Handle command-line arguments for other platforms
-  if (process.argv.length >= 2) {
-    const filePath = process.argv.find(arg => FILE_REGEX.test(arg));
-    if (filePath) {
-      handleFileOpen(filePath);
-    }
-  }
-
-  app.on('will-quit', () => {
-    globalShortcut.unregisterAll();
-  });
-
-  const menuTemplate = [
-    {
-      label: 'Menu',
-      submenu: [
-        {
-          label: 'Open File',
-          accelerator: process.platform === 'darwin' ? 'Cmd+O' : 'Ctrl+O',
-          click: handleOpenDialog
-        },
-        {
-          label: 'Toggle Full Screen',
-          accelerator: 'F11',
-          click: () => {
-            mainWindow.setFullScreen(!mainWindow.isFullScreen());
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              const showMenu = mainWindow.isFullScreen();
-              mainWindow.setMenuBarVisibility(!showMenu);
-            }
-          }
-        },
-        { type: 'separator' },
-        {
-          label: 'Check for Updates',
-          click: checkForUpdatesManually
-        },
-        { type: 'separator' },
-        {
-          label: 'Exit',
-          accelerator: 'Alt+F4',
-          role: 'quit'
-        }
-      ]
-    },
-    {
-      label: 'Preferences',
-      accelerator: 'P',
-      click: () => {
-        createPreferencesWindow();
-      }
-    },
-    {
-      label: 'Credits',
-      accelerator: 'C',
-      click: () => {
-        createCreditsWindow();
-      }
-    }
-  ];
-
-  const menu = Menu.buildFromTemplate(menuTemplate);
-  Menu.setApplicationMenu(menu);
-
-  function createPreferencesWindow() {
-    const preferencesWindow = new BrowserWindow({
-      width: 400,
-      height: 300,
-      parent: mainWindow,
-      modal: true,
-      resizable: false,
-      minimizable: false,
-      maximizable: false,
-      fullscreenable: false,
-      webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false
-      },
-      icon: path.join(__dirname, 'assets', 'diamondmediaplayer.ico')
-    });
-
-    preferencesWindow.setMenu(null);
-    preferencesWindow.loadFile(path.join(__dirname, 'preferences.html'));
-
-    // Ensure it cannot be minimized (also disable minimize/maximize buttons)
-    preferencesWindow.on('minimize', (e) => {
-      e.preventDefault();
-      preferencesWindow.show();
-      preferencesWindow.focus();
-    });
-  }
-
-  function createCreditsWindow() {
-    const creditsWindow = new BrowserWindow({
-      width: 750,
-      height: 450,
-      parent: mainWindow,
-      modal: true,
-      resizable: false,
-      minimizable: false,
-      maximizable: false,
-      fullscreenable: false,
-      webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false
-      },
-      icon: path.join(__dirname, 'assets', 'diamondmediaplayer.ico')
-    });
-
-    // Ensure it cannot be minimized (also disable minimize/maximize buttons)
-    creditsWindow.on('minimize', (e) => {
-      e.preventDefault();
-      creditsWindow.show();
-      creditsWindow.focus();
-    });
-
-    creditsWindow.setMenu(null);
-    creditsWindow.loadFile(path.join(__dirname, 'credits.html'));
-  }
-
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') {
-      app.quit();
-    }
-  });
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
-  });
-
-  ipcMain.on('open-file-dialog', handleOpenDialog);
-
-  ipcMain.on('save-preferences', (event, preferences, reload = true) => {
-    if (preferences.visualiserFftSize) {
-      store.set('visualiserFftSize', preferences.visualiserFftSize);
-    }
-    if (preferences.volume !== undefined) {
-      store.set('volume', preferences.volume);
-    }
-    if (preferences.eqStaysPaused !== undefined) {
-      store.set('eqStaysPaused', preferences.eqStaysPaused);
-    }
-    if (preferences.tempo !== undefined) {
-      store.set('tempo', preferences.tempo);
-    }
-    if (preferences.pitch !== undefined) {
-      store.set('pitch', preferences.pitch);
-    }
-    if (preferences.linked !== undefined) {
-      store.set('linked', preferences.linked);
-    }
-    if (preferences.loop !== undefined) {
-      store.set('loop', preferences.loop);
-    }
-    if (reload) mainWindow.webContents.send('load-preferences', store.store);
-  });
-
-  ipcMain.on('request-preferences', (event) => {
-    event.reply('current-preferences', store.store);
-  });
-
-  initAutoUpdater();
-}
-
-app.whenReady().then(createWindow);
+});
