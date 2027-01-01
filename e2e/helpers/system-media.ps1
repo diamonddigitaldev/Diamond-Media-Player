@@ -15,8 +15,18 @@ $Manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManag
 $Properties = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
 $controls = Wait-Operation ($Manager::RequestAsync()) $Manager
 [Console]::Out.WriteLine('ready')
+function Get-Session { $controls.GetSessions() | Where-Object { $_.SourceAppUserModelId -eq $Id } | Select-Object -First 1 }
 while ($null -ne ($command = [Console]::In.ReadLine())) {
-    $session = $controls.GetSessions() | Where-Object { $_.SourceAppUserModelId -eq $Id } | Select-Object -First 1
+    if ($command -eq 'watch') {
+        # Whether the app is there all through the next 2 seconds.
+        [Console]::Out.WriteLine('watching')
+        $until = (Get-Date).AddSeconds(2)
+        $answer = 'stayed'
+        while ((Get-Date) -lt $until) { if (-not (Get-Session)) { $answer = 'went' } }
+        [Console]::Out.WriteLine($answer)
+        continue
+    }
+    $session = Get-Session
     $answer = 'not listed'
     if ($session) {
         $answer = switch ($command) {
@@ -24,6 +34,9 @@ while ($null -ne ($command = [Console]::In.ReadLine())) {
             'previous' { Wait-Operation ($session.TrySkipPreviousAsync()) ([bool]) }
             'toggle' { Wait-Operation ($session.TryTogglePlayPauseAsync()) ([bool]) }
             'title' { (Wait-Operation ($session.TryGetMediaPropertiesAsync()) $Properties).Title }
+            'length' { [int]$session.GetTimelineProperties().EndTime.TotalSeconds }
+            'position' { [int]$session.GetTimelineProperties().Position.TotalSeconds }
+            'to20' { Wait-Operation ($session.TryChangePlaybackPositionAsync([TimeSpan]::FromSeconds(20).Ticks)) ([bool]) }
             'state' {
                 $info = $session.GetPlaybackInfo()
                 "$($info.PlaybackStatus) previous=$($info.Controls.IsPreviousEnabled) next=$($info.Controls.IsNextEnabled)"

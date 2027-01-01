@@ -33,6 +33,13 @@ function createControls(media, { step }) {
     let ready = false;
     /** Set while a file that has ended goes back to its start. */
     let rewinding = false;
+
+    // Windows' media controls go off and on again when one file replaces another, and Windows can miss them
+    // coming back. They stay on while something plays, so this does, from one file to the next. Kept paused
+    // with the file, it's also what's left there when one ends. Chromium leaves out sounds of 5 seconds or less.
+    const silence = new Audio("assets/silence.wav");
+    silence.loop = true;
+
     /** Set when a file ends, until a key is pressed afresh: a right arrow held down doesn't go on from the start. */
     let endedOnKey = false;
     /** Set when a file that was playing has reached its end, until it goes back to its start or is moved from there. */
@@ -47,13 +54,11 @@ function createControls(media, { step }) {
         // Without this, an empty player counts as playing.
         if (!ready) return;
         if (media.paused) play();
-        else if (rewinding) rewinding = false;
         else media.pause();
     }
 
-    // Media keys and headphones play and pause the element itself, so what's shown follows its events.
+    // What's shown follows the element's events, whatever played or paused it.
     function showPlaying() {
-        if (rewinding) return;
         setButton($("play"), media.paused ? "play_arrow" : "pause", media.paused ? "Play" : "Pause");
         // Without this, files of 5 seconds or less aren't in Windows' media controls.
         session.playbackState = media.paused ? "paused" : "playing";
@@ -61,22 +66,10 @@ function createControls(media, { step }) {
     // Loading a file stops the last one with "emptied", not "pause".
     for (const event of ["play", "pause", "emptied"]) media.addEventListener(event, showPlaying);
 
-    // Chromium takes a player that has ended out of the system's media controls, where a media key could
-    // no longer replay it or move on. One that's paused stays, so it's played from its start, unheard, and
-    // paused at once.
-    async function rewind() {
-        resume = false;
-        const file = media.currentSrc;
-        rewinding = true;
-        media.volume = 0;
-        media.currentTime = 0;
-        await play();
-        // Another file, or the play button, may have come first.
-        if (rewinding && media.currentSrc === file) media.pause();
-        rewinding = false;
-        media.volume = heard() / 100;
-        showPlaying();
-    }
+    media.addEventListener("play", () => silence.play().catch(() => {}));
+    // After the file's own pause, as the last one paused is the one Windows keeps.
+    media.addEventListener("pause", () => silence.pause());
+
     media.addEventListener("ended", () => {
         // Ending paused it. Only what was playing gets this. A late one can come while it goes back to its start.
         if (!rewinding) resume = true;
@@ -99,6 +92,13 @@ function createControls(media, { step }) {
         media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(media.duration, seconds) : seconds);
         showTime();
     }
+
+    /** Tell the system's media controls how far the file is, or they show the silent sound's time. */
+    function sharePosition() {
+        const duration = media.duration || 0;
+        session.setPositionState({ duration, position: Math.min(media.currentTime, duration) });
+    }
+    for (const event of ["playing", "pause", "seeked", "durationchange", "emptied"]) media.addEventListener(event, sharePosition);
 
     function showTime() {
         const length = Number.isFinite(media.duration) ? Math.floor(media.duration) : 0;
@@ -144,13 +144,22 @@ function createControls(media, { step }) {
             endedOnKey = true;
             endSentTo = Infinity;
             // On Repeat, Chromium plays it again by itself.
-            if (!media.loop || media.paused) rewind();
+            if (media.loop && !media.paused) return;
+            resume = false;
+            rewinding = true;
+            // One moved to its end may not have stopped yet.
+            media.pause();
+            media.currentTime = 0;
         } else if (resume) {
             resume = false;
             play();
         }
     }
-    media.addEventListener("seeked", settle);
+    media.addEventListener("seeked", () => {
+        // One from the move to the end can come once it's on its way back.
+        if (!media.seeking) rewinding = false;
+        settle();
+    });
 
     // -- Volume --------------------------------------------------------------------------
 
@@ -163,7 +172,7 @@ function createControls(media, { step }) {
 
     function showVolume() {
         const percent = heard();
-        if (!rewinding) media.volume = percent / 100;
+        media.volume = percent / 100;
         volumeSlider.value = percent;
         volumeSlider.title = `${percent}%`;
         volumeSlider.setAttribute("aria-valuetext", `${percent}%`);
@@ -220,6 +229,17 @@ function createControls(media, { step }) {
         setRepeat(modes[(modes.indexOf(repeat) + 1) % modes.length]);
         window.kitAPI.setSettings({ repeat });
     });
+
+    // Left to itself, Chromium would play, pause and move the silent sound too.
+    const ACTIONS = {
+        play: () => { if (media.paused) togglePlay(); },
+        pause: () => media.pause(),
+        stop: () => media.pause(),
+        seekto: ({ seekTime }) => seekTo(seekTime),
+        seekbackward: ({ seekOffset }) => seekTo(media.currentTime - (seekOffset || SEEK_SECONDS)),
+        seekforward: ({ seekOffset }) => seekTo(media.currentTime + (seekOffset || SEEK_SECONDS)),
+    };
+    for (const [action, handler] of Object.entries(ACTIONS)) session.setActionHandler(action, handler);
 
     /** Say whether there's a file each way, here and in the system's media controls. */
     function setNeighbours({ previous, next }) {
@@ -303,7 +323,6 @@ function createControls(media, { step }) {
             setNeighbours({ previous, next });
             // Without a title, the system's media panel shows the app's name in place of the file's.
             session.metadata = new MediaMetadata({ title: name.replace(/\.[^.]+$/, "") });
-            media.volume = heard() / 100;
             media.src = url;
             play();
         },
@@ -314,6 +333,8 @@ function createControls(media, { step }) {
         /** The file can't be played. */
         fail() {
             ready = false;
+            // One that fails partway isn't paused by it, and the system's media controls would show it as playing.
+            media.pause();
             $("play").disabled = true;
             $("media-about").textContent = "Can't be played";
         },

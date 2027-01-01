@@ -128,10 +128,17 @@ class Player {
         const lines = createInterface({ input: this.controls.stdout })[Symbol.asyncIterator]();
         const answer = async () => (await lines.next()).value;
         if (await answer() !== "ready") throw new Error("Windows' media controls can't be reached.");
-        return (command) => {
+        const send = (command) => {
             this.controls.stdin.write(`${command}\n`);
             return answer();
         };
+        /** Do something, and say whether the app "stayed" in the controls throughout or "went", even for a moment. */
+        send.during = async (action) => {
+            await send("watch");
+            await action();
+            return answer();
+        };
+        return send;
     }
 
     async quit() {
