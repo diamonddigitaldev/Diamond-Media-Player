@@ -33,6 +33,8 @@ What the app does, with the test that checks each one. A feature is added here i
 | Playing | Space does nothing with no file open | `e2e/controls.spec.js`: Space does nothing until a file is open, and there are no controls |
 | Playing | A song that ends goes back to its start, paused | `e2e/controls.spec.js`: a song that ends goes back to its start, ready to play again |
 | Playing | The same for a video | `e2e/controls.spec.js`: a video that ends goes back to its start, ready to play again |
+| Playing | The position slider can be dragged to the end and back | `e2e/controls.spec.js`: the position slider can be dragged to the end and back, and a file let go there goes to its start |
+| Playing | The right arrow held down stops at the end | `e2e/controls.spec.js`: the right arrow held past the end stops at the file's start |
 | Playing | Repeat plays a file again, and is kept | `e2e/controls.spec.js`: Repeat plays a file again, and is kept |
 | Playing | The controls are there in every section, and the arrow keys work in Player only | `e2e/controls.spec.js`: the controls stay under every section, and the arrow keys are the Player's |
 | Playing | A file that can't be played offers Play Next | `e2e/controls.spec.js`: a file that can't be played can't be moved through, and Play Next goes on |
@@ -43,11 +45,15 @@ What the app does, with the test that checks each one. A feature is added here i
 | Folder | Next and Previous stop at the ends of the folder | `e2e/controls.spec.js`: Next and Previous go through the folder by name, and stop at its ends |
 | Folder | Every quick press of Next counts | `test/opening.test.js`: Next and Previous go by name through the folder, and every quick press counts |
 | Folder | Files added or deleted since are noticed | `test/opening.test.js`: Next and Previous see files that have come and gone since |
+| Folder | Next comes on when a file is added, once the window has the focus again | `e2e/controls.spec.js`: Next comes on for a file added to the folder, once the window has the focus again |
+| Folder | Next never replaces a file opened after it was pressed | `test/opening.test.js`: Next never replaces a file opened after it was pressed |
+| Folder | A folder that can't be read for a moment changes nothing | `test/opening.test.js`: a folder that can't be read for a moment leaves Next and Previous as they were |
 | Media keys | Windows shows the file's name, and its buttons work | `e2e/media-keys.spec.js`: Windows shows the file's name, and its buttons play, pause and go through the folder |
 | Media keys | Short files are there, and so is one that has ended or is muted | `e2e/media-keys.spec.js`: a short file that has ended or is muted stays in Windows' media controls |
 | Media keys | Songs opened one after another are all there | `e2e/media-keys.spec.js`: songs opened one after another are all in Windows' media controls |
 | Full screen | F11 fills the screen with the picture, and the controls float 20 pixels inside its edges | `e2e/full-screen.spec.js`: F11 fills the screen with the picture, the controls float over it, and F11 goes back |
 | Full screen | Over a video, the controls hide when the mouse is still | `e2e/full-screen.spec.js`: over a video in full screen, the controls go when the mouse is still, and come back when it moves or the video pauses |
+| Full screen | The controls hide over a video that was slow to load | `e2e/full-screen.spec.js`: the controls hide over a video that was slow to load |
 | Full screen | A click on a video hides or shows the controls | `e2e/full-screen.spec.js`: a click on a video in full screen hides the controls, and another shows them |
 | Full screen | Escape hides the controls over a video, then leaves | `e2e/full-screen.spec.js`: Escape hides the controls over a video, then leaves full screen |
 | Full screen | A song keeps its controls, and Escape leaves at once | `e2e/full-screen.spec.js`: a song keeps its controls in full screen, after a video that hid them too, and Escape leaves |

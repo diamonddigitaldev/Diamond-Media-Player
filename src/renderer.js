@@ -18,7 +18,7 @@ const fullScreenButton = document.getElementById("full-screen");
 let file = null;
 const isVideo = () => media.videoWidth > 0;
 
-/** Play the next song or video in the folder (1), or the one before (-1). */
+/** Play the next song or video in the folder (1), or the one before (-1). 0 only looks for them. */
 async function step(by) {
     const neighbours = await app.step(by);
     if (neighbours) controls.setNeighbours(neighbours);
@@ -80,8 +80,8 @@ media.addEventListener("loadedmetadata", () => {
     songIcon.hidden = video;
     picture.classList.toggle("song", !video);
     if (video) controls.setAbout([file.kind, `${media.videoWidth} × ${media.videoHeight}`].filter(Boolean).join(" · "));
-    // A video may have hidden them.
-    else hiding.show();
+    // A video may have hidden them from a song. And while one loads, they can't hide yet.
+    hiding.show();
 });
 
 media.addEventListener("error", () => {
@@ -90,6 +90,10 @@ media.addEventListener("error", () => {
     hiding.show();
     showPart(problem);
 });
+
+// A file may have been added to the folder, such as one still downloading when this one opened.
+window.addEventListener("focus", () => step(0));
+media.addEventListener("ended", () => step(0));
 
 document.getElementById("play-next").addEventListener("click", () => step(1));
 document.getElementById("show-in-folder").addEventListener("click", () => app.showInFolder());

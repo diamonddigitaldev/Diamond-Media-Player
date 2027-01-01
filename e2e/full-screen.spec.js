@@ -63,6 +63,24 @@ test("over a video in full screen, the controls go when the mouse is still, and 
     await expect(controls(page)).toBeVisible();
 });
 
+test("the controls hide over a video that was slow to load", async ({ player }) => {
+    const page = await fillScreen(player, "film.mp4");
+    // As when its drive has to start up: nothing is known of it until after the two seconds.
+    await page.evaluate(() => {
+        const media = document.getElementById("media");
+        Object.defineProperty(media, "videoWidth", { configurable: true, get: () => 0 });
+    });
+    await page.mouse.move(200, 200);
+    await page.waitForTimeout(2500);
+    await expect(controls(page)).toBeVisible();
+    await page.evaluate(() => {
+        const media = document.getElementById("media");
+        delete media.videoWidth;
+        media.dispatchEvent(new Event("loadedmetadata"));
+    });
+    await expect(controls(page)).toBeHidden({ timeout: 4000 });
+});
+
 test("a click on a video in full screen hides the controls, and another shows them", async ({ player }) => {
     const page = await fillScreen(player, "film.mp4");
     await page.mouse.click(400, 300);

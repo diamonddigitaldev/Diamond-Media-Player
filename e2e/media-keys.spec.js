@@ -47,6 +47,7 @@ test("a short file that has ended or is muted stays in Windows' media controls",
     await expectPlaying(page, "2.mp3");
 
     await page.getByRole("button", { name: "Mute", exact: true }).click();
+    await expect.poll(() => windows("state")).toBe("Playing previous=True next=True");
     await windows("next");
     await expectPlaying(page, "3.mp3");
     await page.waitForTimeout(1000);

@@ -33,6 +33,8 @@ function createControls(media, { step }) {
     let ready = false;
     /** Set while a file that has ended goes back to its start. */
     let rewinding = false;
+    /** Set when a file ends, until a key is pressed afresh: a right arrow held down doesn't go on from the start. */
+    let endedOnKey = false;
 
     function play() {
         // Refused when another file replaces this one, or it can't be played, which the error event says.
@@ -60,7 +62,7 @@ function createControls(media, { step }) {
     // Chromium takes a player that has ended out of the system's media controls, where a media key could
     // no longer replay it or move on. One that's paused stays, so it's played from its start, unheard, and
     // paused at once.
-    media.addEventListener("ended", async () => {
+    async function rewind() {
         const file = media.currentSrc;
         rewinding = true;
         media.volume = 0;
@@ -71,6 +73,11 @@ function createControls(media, { step }) {
         rewinding = false;
         media.volume = heard() / 100;
         showPlaying();
+    }
+    media.addEventListener("ended", () => {
+        endedOnKey = true;
+        // The slider may still be moved back.
+        if (!seeking) rewind();
     });
 
     // -- Moving through the file --------------------------------------------------------
@@ -103,10 +110,16 @@ function createControls(media, { step }) {
     for (const event of ["pointerup", "pointercancel"]) {
         position.addEventListener(event, () => {
             seeking = false;
+            if (media.ended) rewind();
             showTime();
         });
     }
-    position.addEventListener("input", () => seekTo(position.valueAsNumber));
+    position.addEventListener("input", () => {
+        // Reaching the end paused it. Moved back from there, it carries on.
+        const atEnd = media.ended;
+        seekTo(position.valueAsNumber);
+        if (atEnd && !media.ended) play();
+    });
 
     // -- Volume --------------------------------------------------------------------------
 
@@ -151,6 +164,7 @@ function createControls(media, { step }) {
     function setRepeat(on) {
         media.loop = on;
         $("repeat").setAttribute("aria-pressed", String(on));
+        $("repeat").firstElementChild.textContent = on ? "repeat_one" : "repeat";
     }
 
     // -- The buttons ------------------------------------------------------------------------
@@ -203,7 +217,10 @@ function createControls(media, { step }) {
         // The other sections have lists and tabs of their own to move through.
         if (!onPosition && document.querySelector(".app-shell").dataset.view !== "player") return;
         event.preventDefault();
-        if (onPosition || event.code === "ArrowLeft" || event.code === "ArrowRight") seekTo(media.currentTime + by * SEEK_SECONDS);
+        if (!event.repeat) endedOnKey = false;
+        if (onPosition || event.code === "ArrowLeft" || event.code === "ArrowRight") {
+            if (!endedOnKey) seekTo(media.currentTime + by * SEEK_SECONDS);
+        }
         else if (!muted || by > 0) {
             setVolume(volume + by * VOLUME_STEP);
             lastHeard = volume || lastHeard;

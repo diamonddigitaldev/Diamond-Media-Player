@@ -13,7 +13,7 @@ const IPC = {
     MEDIA_BROWSE: "media:browse",
     // Page to main: open one of some dropped files, string[].
     MEDIA_OPEN_DROPPED: "media:open-dropped",
-    // Page to main: play the song or video after this one in its folder (1), or before it (-1).
+    // Page to main: play the song or video after this one in its folder (1), or before it (-1). 0 only looks.
     // Answers { previous, next }, whether there's one each way, if there was none to play. Otherwise null.
     MEDIA_STEP: "media:step",
     // Page to main: show the file last opened in its folder.

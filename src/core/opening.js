@@ -75,7 +75,8 @@ async function openOne(named, cwd) {
     try {
         if ((await fs.stat(file)).isDirectory()) return { problem: `${name} is a folder. Open a file instead.` };
         const { dir, base } = path.parse(file);
-        const names = await namesIn(dir);
+        // A folder that can't be listed may still have a file that plays.
+        const names = await namesIn(dir).catch(() => []);
         const real = realName(base, names);
         const { before, after } = around(names, real);
         return {
@@ -135,9 +136,13 @@ function createOpener(send) {
     async function step(by) {
         if (current === null) return null;
         const { dir, base } = path.parse(current);
-        // Read again each time, as files come and go.
-        const { before, after } = around(await namesIn(dir), base);
-        const wanted = by > 0 ? after : before;
+        const at = started;
+        // Read again each time, as files come and go. One that can't be read now may be back later, so nothing changes.
+        const names = await namesIn(dir).catch(() => null);
+        // Another file was opened meanwhile, and wins.
+        if (names === null || started !== at) return null;
+        const { before, after } = around(names, base);
+        const wanted = by > 0 ? after : by < 0 ? before : [];
         if (wanted.length === 0) return { previous: before.length > 0, next: after.length > 0 };
         await open(wanted.map((name) => path.join(dir, name)), "");
         return null;
@@ -147,7 +152,7 @@ function createOpener(send) {
         open,
         /** The file last opened, or null. */
         current: () => current,
-        /** Open the next song or video in the folder (1), or the one before (-1). Pressed quickly, each press counts. */
+        /** Open the next song or video in the folder (1), or the one before (-1). Pressed quickly, each press counts. 0 only looks for them. */
         step(by) {
             const done = steps.then(() => step(by));
             steps = done.catch(() => {});

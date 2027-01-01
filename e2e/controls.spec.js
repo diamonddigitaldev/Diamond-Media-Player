@@ -145,6 +145,7 @@ test("Repeat plays a file again, and is kept", async ({ player }) => {
     const page = await player.launch([player.addFile("short.mp3", "short.mp3")]);
     await button(page, "Repeat").click();
     await expect(button(page, "Repeat")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#repeat .material-icons-round")).toHaveText("repeat_one");
     await expect.poll(async () => (await saved(page)).loop).toBe(true);
     await inMedia(page, (media) => media.addEventListener("seeked", () => { window.again = true; }));
     await page.waitForFunction(() => window.again);
@@ -179,6 +180,53 @@ test("Next and Previous go through the folder by name, and stop at its ends", as
     await button(page, "Previous").click();
     await expectPlaying(page, "2.mp3");
     await expect(button(page, "Previous")).toBeDisabled();
+});
+
+test("the position slider can be dragged to the end and back, and a file let go there goes to its start", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    const { x, y, width, height } = await page.locator("#position").boundingBox();
+    const middle = y + height / 2;
+    await page.mouse.move(x + width / 4, middle);
+    await page.mouse.down();
+    await page.mouse.move(x + width + 20, middle);
+    await expect.poll(() => inMedia(page, (media) => media.ended)).toBe(true);
+    await page.waitForTimeout(200);
+    await page.mouse.move(x + width / 2, middle);
+    await page.mouse.up();
+    await expect.poll(() => paused(page)).toBe(false);
+    await expect.poll(() => time(page)).toBeGreaterThan(30);
+
+    await page.mouse.move(x + width / 2, middle);
+    await page.mouse.down();
+    await page.mouse.move(x + width + 20, middle);
+    await expect.poll(() => inMedia(page, (media) => media.ended)).toBe(true);
+    await page.mouse.up();
+    await expect(button(page, "Play")).toBeVisible();
+    await expect.poll(() => time(page)).toBeLessThan(0.2);
+});
+
+test("the right arrow held past the end stops at the file's start", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    for (let press = 0; press < 10; press++) {
+        await page.keyboard.down("ArrowRight");
+        await page.waitForTimeout(150);
+    }
+    await page.keyboard.up("ArrowRight");
+    await expect(button(page, "Play")).toBeVisible();
+    await expect.poll(() => time(page)).toBeLessThan(0.2);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => time(page)).toBeGreaterThan(9);
+});
+
+test("Next comes on for a file added to the folder, once the window has the focus again", async ({ player }) => {
+    const page = await player.launch([player.addFile("1.mp3")]);
+    await expectPlaying(page, "1.mp3");
+    await expect(button(page, "Next")).toBeDisabled();
+    player.addFile("2.mp3");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(button(page, "Next")).toBeEnabled();
 });
 
 test("a file that can't be played can't be moved through, and Play Next goes on", async ({ player }) => {

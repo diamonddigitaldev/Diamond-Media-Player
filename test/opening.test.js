@@ -144,6 +144,33 @@ test("Next and Previous go by name through the folder, and every quick press cou
     assert.equal(sent.at(-1), "3.mp4");
 });
 
+test("Next never replaces a file opened after it was pressed", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const other = folderWith(t, "other.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    await opener.open(["1.mp3"], folder);
+    const pressed = opener.step(1);
+    // The step has started, and is reading the folder.
+    await Promise.resolve();
+    await Promise.all([pressed, opener.open(["other.mp3"], other)]);
+    assert.equal(path.basename(opener.current()), "other.mp3");
+});
+
+test("a folder that can't be read for a moment leaves Next and Previous as they were", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    await opener.open(["1.mp3"], folder);
+    fs.renameSync(folder, `${folder}-away`);
+    assert.equal(await opener.step(1), null);
+    fs.renameSync(`${folder}-away`, folder);
+    assert.deepEqual(await opener.step(0), { previous: false, next: true });
+    assert.equal(path.basename(opener.current()), "1.mp3");
+    await opener.step(1);
+    assert.equal(path.basename(opener.current()), "2.mp3");
+});
+
 test("Next and Previous see files that have come and gone since", async (t) => {
     const folder = folderWith(t, "1.mp3", "2.mp3", "4.mp3");
     const opener = createOpener(() => {});

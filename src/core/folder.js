@@ -14,9 +14,9 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 /** By name, with 2 before 10. Names alike but for their capitals or accents still have one order. */
 const byName = (a, b) => collator.compare(a, b) || (a < b ? -1 : Number(a > b));
 
-/** The names of a folder's files, or none for a folder that can't be read. */
+/** The names of a folder's files. Fails for a folder that can't be read. */
 async function namesIn(folder) {
-    const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
+    const entries = await fs.readdir(folder, { withFileTypes: true });
     return entries.filter((entry) => !entry.isDirectory()).map((entry) => entry.name);
 }
 
