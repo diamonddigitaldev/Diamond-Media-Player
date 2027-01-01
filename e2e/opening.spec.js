@@ -118,12 +118,12 @@ test("a file that isn't there says so, and leaves what's playing alone", async (
 
 test("a file that can't be played says so, and the next one plays", async ({ player }) => {
     const page = await player.launch([player.addFile("broken.mp3", "damaged.mp3")]);
-    await expect(page.getByRole("heading", { name: "This File Can't Be Played" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Error Playing File" })).toBeVisible();
     await expect(page.getByText("broken.mp3 has no sound or picture the player can read.")).toBeVisible();
     await expect(page.locator("#media")).toBeHidden();
     await expect.poll(() => page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
 
     await player.launchAgain([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");
-    await expect(page.getByRole("heading", { name: "This File Can't Be Played" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Error Playing File" })).toBeHidden();
 });
