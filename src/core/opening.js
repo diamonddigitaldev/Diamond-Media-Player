@@ -119,13 +119,12 @@ function createOpener(send) {
     let pageReady = false;
     /** Files opened by choice, not by a step. A step belongs to the one that was open when it was asked for. */
     let chosen = 0;
-    /** The openings by choice under way. */
-    const opening = new Set();
+    /** The openings by choice under way, by number. */
+    const opening = new Map();
     let steps = Promise.resolve();
     let looking = null;
 
-    async function openNow(named, cwd, byChoice) {
-        const id = ++started;
+    async function openNow(named, cwd, byChoice, id = ++started) {
         const opened = await openFirst(named, cwd);
         if (opened.file) {
             if (id < newest) return;
@@ -144,9 +143,10 @@ function createOpener(send) {
 
     async function open(named, cwd) {
         if (named.length === 0) return;
-        const done = openNow(named, cwd, true);
-        opening.add(done);
-        await done.finally(() => opening.delete(done));
+        const id = ++started;
+        const done = openNow(named, cwd, true, id);
+        opening.set(id, done);
+        await done.finally(() => opening.delete(id));
     }
 
     /** What's each side of the current file, read again each time as files come and go. Null if another has replaced it, or the folder can't be read now. */
@@ -162,8 +162,9 @@ function createOpener(send) {
 
     async function stepFrom(asked, by) {
         const found = await sides();
-        // One being opened by choice wins, if there turns out to be a file.
-        while (opening.size > 0) await Promise.allSettled(opening);
+        // One being opened by choice wins, if there turns out to be a file. One that a newer file has beaten can't.
+        const ahead = () => [...opening].filter(([id]) => id > newest).map(([, done]) => done);
+        while (ahead().length > 0) await Promise.race(ahead());
         if (!found || chosen !== asked) return null;
         const wanted = by > 0 ? found.after : found.before;
         if (wanted.length === 0) return neighbours(found);
@@ -187,8 +188,14 @@ function createOpener(send) {
         },
         /** Whether there's a file each way now, or null if that isn't known. Never holds up a step. */
         look() {
-            looking ??= sides().then((found) => found && neighbours(found)).finally(() => { looking = null; });
-            return looking;
+            if (looking?.file !== current) {
+                const look = { file: current };
+                look.answer = sides().then((found) => found && neighbours(found)).finally(() => {
+                    if (looking === look) looking = null;
+                });
+                looking = look;
+            }
+            return looking?.answer ?? null;
         },
         /** The page is ready: everything waiting for it, at most one of them a file. */
         take() {

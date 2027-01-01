@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
+const files = require("fs/promises");
 const os = require("os");
 const path = require("path");
 const { pathToFileURL } = require("url");
@@ -160,6 +161,49 @@ test("Next never replaces a file opened after it was pressed", async (t) => {
     const [answer] = await Promise.all([opener.step(1), opening]);
     assert.equal(answer, null);
     assert.equal(path.basename(opener.current()), "other.mp3");
+});
+
+/** Make reading this folder, or asking about a file in it, wait until the returned function is called. */
+function stall(t, folder) {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    for (const method of ["stat", "readdir"]) {
+        const real = files[method];
+        t.mock.method(files, method, async (at, ...rest) => {
+            if (String(at).startsWith(folder)) await held;
+            return real(at, ...rest);
+        });
+    }
+    return release;
+}
+
+test("a folder that never answers doesn't hold up a file opened after it", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const dead = folderWith(t, "slow.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    const release = stall(t, dead);
+    const given = opener.open(["slow.mp3"], dead);
+    await opener.open(["1.mp3"], folder);
+    await opener.step(1);
+    assert.equal(path.basename(opener.current()), "2.mp3");
+    release();
+    await given;
+    assert.equal(path.basename(opener.current()), "2.mp3");
+});
+
+test("looking for files each way is about the file open now", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const slow = folderWith(t, "slow.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    await opener.open(["slow.mp3"], slow);
+    const release = stall(t, slow);
+    const old = opener.look();
+    await opener.open(["1.mp3"], folder);
+    assert.deepEqual(await opener.look(), { previous: false, next: true });
+    release();
+    assert.equal(await old, null);
 });
 
 test("a file that can't be opened doesn't cost Next its turn", async (t) => {

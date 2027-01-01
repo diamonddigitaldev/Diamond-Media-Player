@@ -49,6 +49,7 @@ What the app does, with the test that checks each one. A feature is added here i
 | Folder | Next never replaces a file opened after it was pressed | `test/opening.test.js`: Next never replaces a file opened after it was pressed |
 | Folder | A file that can't be opened doesn't stop Next | `test/opening.test.js`: a file that can't be opened doesn't cost Next its turn |
 | Playing | A paused file stays paused while its position is dragged | `e2e/controls.spec.js`: a paused file dragged to the end and back stays paused |
+| Folder | A folder that never answers doesn't hold up another | `test/opening.test.js`: a folder that never answers doesn't hold up a file opened after it |
 | Folder | A folder that can't be read for a moment changes nothing | `test/opening.test.js`: a folder that can't be read for a moment leaves Next and Previous as they were |
 | Media keys | Windows shows the file's name, and its buttons work | `e2e/media-keys.spec.js`: Windows shows the file's name, and its buttons play, pause and go through the folder |
 | Media keys | Short files are there, and so is one that has ended or is muted | `e2e/media-keys.spec.js`: a short file that has ended or is muted stays in Windows' media controls |

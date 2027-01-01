@@ -14,6 +14,12 @@ const pressF11 = (player) => player.app.evaluate(({ BrowserWindow }) => {
     for (const type of ["keyDown", "keyUp"]) win.webContents.sendInputEvent({ type, keyCode: "F11" });
 });
 
+/** Turn full screen on or off with F11. Pressed again if another test's window took the focus first. */
+const turnFullScreen = (player, on) => expect(async () => {
+    if (await isFull(player) !== on) await pressF11(player);
+    await expect.poll(() => isFull(player), { timeout: 1000 }).toBe(on);
+}).toPass({ timeout: 15_000 });
+
 /** Play a file in full screen, the mouse in the middle of the picture. */
 async function fillScreen(player, name) {
     const page = await player.launch([player.addFile(name)]);
@@ -30,8 +36,7 @@ test("F11 fills the screen with the picture, the controls float over it, and F11
     const page = await player.launch([player.addFile("film.mp4")]);
     await expectPlaying(page, "film.mp4");
     await page.getByRole("button", { name: "Queue", exact: true }).click();
-    await pressF11(player);
-    await expect.poll(() => isFull(player)).toBe(true);
+    await turnFullScreen(player, true);
     await expect(controls(page).getByRole("button", { name: "Leave full screen" })).toBeVisible();
     const measure = () => page.evaluate(() => {
         const box = (id) => document.getElementById(id).getBoundingClientRect();
@@ -45,8 +50,7 @@ test("F11 fills the screen with the picture, the controls float over it, and F11
     });
     await expect.poll(measure).toEqual({ picture: [0, 0, 0, 0], controls: [20, 20, 20], corners: [0, true] });
 
-    await pressF11(player);
-    await expect.poll(() => isFull(player)).toBe(false);
+    await turnFullScreen(player, false);
     await expect(controls(page).getByRole("button", { name: "Full screen", exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
 });

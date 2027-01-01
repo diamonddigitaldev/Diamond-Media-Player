@@ -35,7 +35,7 @@ function createControls(media, { step }) {
     let rewinding = false;
     /** Set when a file ends, until a key is pressed afresh: a right arrow held down doesn't go on from the start. */
     let endedOnKey = false;
-    /** Set when the position slider is held at the end of a file that was playing. */
+    /** Set when a file that was playing has reached its end, until it goes back to its start or is moved from there. */
     let resume = false;
 
     function play() {
@@ -66,6 +66,7 @@ function createControls(media, { step }) {
     // paused at once.
     async function rewind() {
         resume = false;
+        endedOnKey = true;
         const file = media.currentSrc;
         rewinding = true;
         media.volume = 0;
@@ -78,10 +79,9 @@ function createControls(media, { step }) {
         showPlaying();
     }
     media.addEventListener("ended", () => {
-        endedOnKey = true;
-        // The slider may still be moved back. A file that was paused has no "ended", so it stays paused.
-        if (seeking) resume = true;
-        else rewind();
+        // Ending paused it. Only what was playing gets this. A late one can come while it goes back to its start.
+        if (!rewinding) resume = true;
+        settle();
     });
 
     // -- Moving through the file --------------------------------------------------------
@@ -110,28 +110,38 @@ function createControls(media, { step }) {
     }
     for (const event of ["timeupdate", "durationchange", "seeked", "emptied"]) media.addEventListener(event, showTime);
 
-    position.addEventListener("pointerdown", ({ button }) => {
-        if (button !== 0) return;
+    /** The mouse or finger holding the slider, as another finger can tap elsewhere. */
+    let holder = null;
+    position.addEventListener("pointerdown", ({ button, pointerId }) => {
+        if (button !== 0 || seeking) return;
         seeking = true;
+        holder = pointerId;
     });
     for (const event of ["pointerup", "pointercancel"]) {
-        document.addEventListener(event, () => {
-            if (!seeking) return;
+        document.addEventListener(event, ({ pointerId }) => {
+            if (!seeking || pointerId !== holder) return;
             seeking = false;
-            if (media.ended && !media.seeking) rewind();
+            settle();
             showTime();
         });
     }
     position.addEventListener("input", () => seekTo(position.valueAsNumber));
-    // Reaching the end paused it. Moved back from there, it carries on. It counts as ended until it has
-    // moved, and would play from its start.
-    media.addEventListener("seeked", () => {
-        if (!resume) return;
-        if (!media.ended) {
+
+    /**
+     * At the end, go back to the start, unless the slider is held there. Moved back from the end, carry on.
+     * On a slow computer "ended" can come after the move, and until the move is done it still counts as ended.
+     */
+    function settle() {
+        if (media.seeking) return;
+        // Not "ended", which a paused file never is.
+        if (media.currentTime >= media.duration) {
+            if (!seeking) rewind();
+        } else if (resume) {
             resume = false;
             play();
-        } else if (!seeking) rewind();
-    });
+        }
+    }
+    media.addEventListener("seeked", settle);
 
     // -- Volume --------------------------------------------------------------------------
 

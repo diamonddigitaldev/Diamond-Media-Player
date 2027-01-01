@@ -182,26 +182,35 @@ test("Next and Previous go through the folder by name, and stop at its ends", as
     await expect(button(page, "Previous")).toBeDisabled();
 });
 
+/**
+ * Hold the position slider, move it to each place in turn (a part of its length), or let go of it. Sent to the slider
+ * itself: Chromium ends a mouse's drag when another window opens, as the other tests' do.
+ */
+const hold = (page, ...parts) => page.locator("#position").evaluate((slider, places) => {
+    slider.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
+    for (const place of places) {
+        slider.value = slider.max * place;
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+}, parts);
+const letGo = (page) => page.locator("#position").evaluate((slider) => {
+    slider.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+});
+
 test("the position slider can be dragged to the end and back, and a file let go there goes to its start", async ({ player }) => {
     const page = await player.launch([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");
-    const { x, y, width, height } = await page.locator("#position").boundingBox();
-    const middle = y + height / 2;
-    await page.mouse.move(x + width / 4, middle);
-    await page.mouse.down();
-    await page.mouse.move(x + width + 20, middle);
+    await hold(page, 0.25, 1);
     await expect.poll(() => inMedia(page, (media) => media.ended)).toBe(true);
     await page.waitForTimeout(200);
-    await page.mouse.move(x + width / 2, middle);
-    await page.mouse.up();
+    await hold(page, 0.5);
+    await letGo(page);
     await expect.poll(() => paused(page)).toBe(false);
     await expect.poll(() => time(page)).toBeGreaterThan(30);
 
-    await page.mouse.move(x + width / 2, middle);
-    await page.mouse.down();
-    await page.mouse.move(x + width + 20, middle);
+    await hold(page, 1);
     await expect.poll(() => inMedia(page, (media) => media.ended)).toBe(true);
-    await page.mouse.up();
+    await letGo(page);
     await expect(button(page, "Play")).toBeVisible();
     await expect.poll(() => time(page)).toBeLessThan(0.2);
 });
@@ -211,17 +220,20 @@ test("a paused file dragged to the end and back stays paused", async ({ player }
     await expectPlaying(page, "song.mp3");
     await page.keyboard.press("Space");
     await expect.poll(() => paused(page)).toBe(true);
-    const { x, y, width, height } = await page.locator("#position").boundingBox();
-    await page.mouse.move(x + width / 4, y + height / 2);
-    await page.mouse.down();
-    await page.mouse.move(x + width + 20, y + height / 2);
+    await hold(page, 1);
     await expect.poll(() => time(page)).toBeGreaterThan(59);
-    await page.mouse.move(x + width / 2, y + height / 2);
+    await hold(page, 0.5);
+    await letGo(page);
     await expect.poll(() => time(page)).toBeLessThan(32);
-    await page.mouse.up();
     await page.waitForTimeout(300);
     expect(await paused(page)).toBe(true);
     expect(await time(page)).toBeGreaterThan(28);
+
+    // Let go at the end at once, it goes to its start, as a file that's playing does.
+    await hold(page, 1);
+    await letGo(page);
+    await expect.poll(() => time(page)).toBeLessThan(0.2);
+    await expect.poll(() => paused(page)).toBe(true);
 });
 
 test("the right arrow held past the end stops at the file's start", async ({ player }) => {
