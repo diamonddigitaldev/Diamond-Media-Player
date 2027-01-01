@@ -129,6 +129,7 @@ test("a file that can't be played isn't shown as playing, and Windows can still 
     await expectPlaying(page, "3.mp3");
 
     // One that fails partway through.
+    await expect.poll(() => windows("state")).toBe("Playing previous=True next=False");
     await page.locator("#media").evaluate((media) => { media.dispatchEvent(new Event("error")); });
     await expect.poll(() => windows("state")).toBe("Paused previous=True next=False");
 });
