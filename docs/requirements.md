@@ -38,6 +38,8 @@ What the app does, with the test that checks each one. A feature is added here i
 | Playing | On Repeat, a file moved to its end plays again | `e2e/controls.spec.js`: on Repeat, a file moved to its end plays on from its start |
 | Playing | A paused song let go at its end goes to its start | `e2e/controls.spec.js`: a paused song let go at its end goes to its start the first time |
 | Playing | End held on the position slider stops at the start | `e2e/controls.spec.js`: End held on the position slider goes to the end and stops at the start |
+| Playing | End held on the position slider goes round once on Repeat | `e2e/controls.spec.js`: End held on the position slider goes round once on Repeat |
+| Playing | A song played again while the slider is held carries on | `e2e/controls.spec.js`: a song played again while the slider is held at its end carries on when it's let go |
 | Playing | A file with nothing in it stops | `e2e/controls.spec.js`: a file with nothing in it doesn't play over and over |
 | Playing | Repeat plays a file again, and is kept | `e2e/controls.spec.js`: Repeat plays a file again, and is kept |
 | Playing | The controls are there in every section, and the arrow keys work in Player only | `e2e/controls.spec.js`: the controls stay under every section, and the arrow keys are the Player's |

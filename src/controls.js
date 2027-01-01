@@ -66,7 +66,6 @@ function createControls(media, { step }) {
     // paused at once.
     async function rewind() {
         resume = false;
-        endedOnKey = true;
         const file = media.currentSrc;
         rewinding = true;
         media.volume = 0;
@@ -88,13 +87,13 @@ function createControls(media, { step }) {
 
     /** Set while the position slider is held, when it leads and the file follows. */
     let seeking = false;
-    /** Set while the last move was to the end, as an MP3's length can turn out longer once it's there. */
-    let sentToEnd = false;
+    /** Where the last move to the end went, as an MP3's length can turn out longer once it's there. */
+    let endSentTo = Infinity;
 
     /** Go to a time. Does nothing in a file that isn't loaded or can't be played. */
     function seekTo(seconds) {
         if (media.readyState === 0) return;
-        sentToEnd = seconds >= media.duration;
+        endSentTo = seconds >= media.duration ? media.duration : Infinity;
         media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(media.duration, seconds) : seconds);
         showTime();
     }
@@ -138,9 +137,9 @@ function createControls(media, { step }) {
         // One with nothing in it is always at its end.
         if (media.seeking || media.duration === 0) return;
         // Not "ended", which a paused file never is.
-        if (sentToEnd || media.currentTime >= media.duration) {
+        if (media.currentTime >= Math.min(media.duration, endSentTo)) {
             if (seeking) return;
-            sentToEnd = false;
+            endedOnKey = true;
             // On Repeat, Chromium plays it again by itself.
             if (!media.loop || media.paused) rewind();
         } else if (resume) {
@@ -291,7 +290,7 @@ function createControls(media, { step }) {
             rewinding = false;
             seeking = false;
             resume = false;
-            sentToEnd = false;
+            endSentTo = Infinity;
             ready = true;
             bar.hidden = false;
             $("media-name").textContent = name;

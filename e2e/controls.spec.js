@@ -269,7 +269,36 @@ test("on Repeat, a file moved to its end plays on from its start", async ({ play
     }
 });
 
-test("End held on the position slider goes to the end and stops at the start", async ({ player }) => {
+test("a song played again while the slider is held at its end carries on when it's let go", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await hold(page, 1);
+    await expect.poll(() => inMedia(page, (media) => media.ended)).toBe(true);
+    await page.keyboard.press("Space");
+    await expect.poll(() => time(page)).toBeLessThan(10);
+    await expect.poll(() => time(page)).toBeGreaterThan(1);
+    await letGo(page);
+    await page.waitForTimeout(300);
+    expect(await time(page)).toBeGreaterThan(1);
+    expect(await paused(page)).toBe(false);
+
+    // Paused before it's let go, it stays paused.
+    await hold(page, 1);
+    await expect.poll(() => inMedia(page, (media) => media.ended)).toBe(true);
+    await page.keyboard.press("Space");
+    await expect.poll(() => time(page)).toBeLessThan(10);
+    await expect.poll(() => time(page)).toBeGreaterThan(0.5);
+    await page.keyboard.press("Space");
+    await expect.poll(() => paused(page)).toBe(true);
+    await letGo(page);
+    await page.waitForTimeout(300);
+    expect(await time(page)).toBeGreaterThan(0.5);
+    expect(await paused(page)).toBe(true);
+});
+
+/** Hold End on the position slider for a second, and count how often the file goes back to its start. */
+async function holdEnd(player, repeat) {
+    player.writeSettings({ settings: { repeat }, settingsSchema: 1 });
     const page = await player.launch([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");
     await inMedia(page, (media) => {
@@ -282,8 +311,20 @@ test("End held on the position slider goes to the end and stops at the start", a
         await page.waitForTimeout(100);
     }
     await page.keyboard.up("End");
-    await expect.poll(() => time(page)).toBeLessThan(0.2);
+    await expect.poll(() => time(page)).toBeLessThan(10);
     expect(await page.evaluate(() => window.toStart)).toBe(1);
+    return page;
+}
+
+test("End held on the position slider goes to the end and stops at the start", async ({ player }) => {
+    const page = await holdEnd(player, "off");
+    await expect.poll(() => time(page)).toBeLessThan(0.2);
+    await expect.poll(() => paused(page)).toBe(true);
+});
+
+test("End held on the position slider goes round once on Repeat", async ({ player }) => {
+    const page = await holdEnd(player, "one");
+    expect(await paused(page)).toBe(false);
 });
 
 test("a file with nothing in it doesn't play over and over", async ({ player }) => {
