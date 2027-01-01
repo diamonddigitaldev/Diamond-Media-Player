@@ -95,11 +95,10 @@ function createControls(media, { step }) {
 
     /** Tell the system's media controls how far the file is, or they show the silent sound's time. */
     function sharePosition() {
-        const { duration } = media;
-        if (duration > 0) session.setPositionState({ duration, position: Math.min(media.currentTime, duration) });
-        else session.setPositionState();
+        const duration = media.duration || 0;
+        session.setPositionState({ duration, position: Math.min(media.currentTime, duration) });
     }
-    for (const event of ["play", "pause", "seeked", "durationchange", "emptied"]) media.addEventListener(event, sharePosition);
+    for (const event of ["playing", "pause", "seeked", "durationchange", "emptied"]) media.addEventListener(event, sharePosition);
 
     function showTime() {
         const length = Number.isFinite(media.duration) ? Math.floor(media.duration) : 0;
@@ -157,7 +156,8 @@ function createControls(media, { step }) {
         }
     }
     media.addEventListener("seeked", () => {
-        rewinding = false;
+        // One from the move to the end can come once it's on its way back.
+        if (!media.seeking) rewinding = false;
         settle();
     });
 
@@ -333,7 +333,8 @@ function createControls(media, { step }) {
         /** The file can't be played. */
         fail() {
             ready = false;
-            silence.pause();
+            // One that fails partway isn't paused by it, and the system's media controls would show it as playing.
+            media.pause();
             $("play").disabled = true;
             $("media-about").textContent = "Can't be played";
         },

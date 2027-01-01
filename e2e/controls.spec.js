@@ -269,6 +269,26 @@ test("on Repeat, a file moved to its end plays on from its start", async ({ play
     }
 });
 
+test("a song let go just as it reaches its end stops at its start", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await inMedia(page, (media) => {
+        const position = document.getElementById("position");
+        const pointer = (type) => position.dispatchEvent(new PointerEvent(type, { button: 0, pointerId: 1, bubbles: true }));
+        // Let go once the move to the end is done, just before the player hears of it. On a slow computer
+        // "ended" can come after that, so it's sent here.
+        document.addEventListener("seeked", () => pointer("pointerup"), { capture: true, once: true });
+        media.addEventListener("seeked", () => media.dispatchEvent(new Event("ended")), { once: true });
+        pointer("pointerdown");
+        position.value = position.max;
+        position.dispatchEvent(new Event("input"));
+    });
+    await expect.poll(() => time(page)).toBe(0);
+    await page.waitForTimeout(500);
+    expect(await time(page)).toBe(0);
+    expect(await paused(page)).toBe(true);
+});
+
 test("a song played again while the slider is held at its end carries on when it's let go", async ({ player }) => {
     const page = await player.launch([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");

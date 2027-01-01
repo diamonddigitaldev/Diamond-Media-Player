@@ -3,6 +3,8 @@
 // Windows' own media controls, which media keys and headphones use. Each test's
 // app is listed under an ID of its own, so nobody's player is touched.
 
+const fs = require("fs");
+const path = require("path");
 const { test, expect, expectPlaying } = require("./helpers/player");
 
 test.skip(process.platform !== "win32", "Windows' own media controls");
@@ -110,4 +112,23 @@ test("Windows shows how far the song is, and can move it, playing or paused", as
     await expect.poll(now).toBe(20);
     await windows("toggle");
     await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+});
+
+test("a file that can't be played isn't shown as playing, and Windows can still go on from it", async ({ player }) => {
+    player.addFile("1.mp3");
+    fs.writeFileSync(path.join(player.folder, "2.mp3"), "not a song");
+    player.addFile("3.mp3");
+    const page = await player.launch(["1.mp3"], { cwd: player.folder, systemMedia: true });
+    const windows = await player.systemMedia();
+    await expectPlaying(page, "1.mp3");
+    await windows("next");
+    await expect(page.getByText("2.mp3 has no sound or picture the player can read.")).toBeVisible();
+    await expect.poll(() => windows("state")).toBe("Paused previous=True next=True");
+    await expect.poll(() => windows("length")).toBe("0");
+    await windows("next");
+    await expectPlaying(page, "3.mp3");
+
+    // One that fails partway through.
+    await page.locator("#media").evaluate((media) => { media.dispatchEvent(new Event("error")); });
+    await expect.poll(() => windows("state")).toBe("Paused previous=True next=False");
 });
