@@ -8,14 +8,18 @@ const { IPC } = require("../src/constants");
 
 test("the bridge calls the channels constants.js names", async () => {
     const { exposed, calls } = loadPreload(path.join(__dirname, "..", "src", "preload.js"));
-    const { takeWaiting, browse, openDropped } = exposed.electronAPI;
+    const { takeWaiting, browse, openDropped, step, showInFolder } = exposed.electronAPI;
     await takeWaiting();
     await browse();
     await openDropped(["C:\\a.mp3"]);
+    await step(-1);
+    await showInFolder();
     assert.deepEqual(calls.filter(({ method }) => method === "invoke").map(({ channel, args }) => [channel, args]), [
         [IPC.MEDIA_TAKE_WAITING, []],
         [IPC.MEDIA_BROWSE, []],
         [IPC.MEDIA_OPEN_DROPPED, [["C:\\a.mp3"]]],
+        [IPC.MEDIA_STEP, [-1]],
+        [IPC.MEDIA_SHOW_IN_FOLDER, []],
     ]);
 });
 

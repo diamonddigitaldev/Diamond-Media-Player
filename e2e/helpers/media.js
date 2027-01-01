@@ -17,6 +17,11 @@ function makeMedia() {
     const make = (name, ...args) => execFileSync(require("ffmpeg-static"), ["-v", "error", ...args, path.join(MEDIA, name)]);
     make("song.mp3", ...TONE);
     make("video.mp4", ...PICTURE, ...TONE, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac");
+    make("short.mp3", "-f", "lavfi", "-i", "sine=440:d=1.5");
+    make("short.mp4", "-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=1.5", "-f", "lavfi", "-i", "sine=440:d=1.5", "-pix_fmt", "yuv420p");
+    // Loud, then silent, and with no length in it, so it's guessed too short.
+    make("guessed.mp3", "-f", "lavfi", "-i", "anoisesrc=d=3", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-filter_complex", "[0][1]concat=n=2:v=0:a=1,atrim=end=20", "-q:a", "4", "-write_xing", "0");
+    make("nothing.wav", "-f", "lavfi", "-i", "sine=440:d=1", "-frames:a", "0");
     fs.writeFileSync(path.join(MEDIA, "damaged.mp3"), "This isn't a song.");
 }
 

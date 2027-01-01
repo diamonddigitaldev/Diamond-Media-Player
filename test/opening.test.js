@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
+const files = require("fs/promises");
 const os = require("os");
 const path = require("path");
 const { pathToFileURL } = require("url");
@@ -55,20 +56,23 @@ test("on Linux, a file is found however it's named", () => {
 test("a file's address keeps every character of its name", async (t) => {
     const name = "50% off #1 é.mp3";
     const folder = folderWith(t, name);
-    assert.deepEqual(await openFirst([name], folder), { name, url: pathToFileURL(path.join(folder, name)).href });
+    const file = path.join(folder, name);
+    assert.deepEqual(await openFirst([name], folder), {
+        file, page: { name, url: pathToFileURL(file).href, kind: "MP3", previous: false, next: false },
+    });
 });
 
 test("a file named with other capitals is given its real name", async (t) => {
     const folder = folderWith(t, "Song.mp3");
     const opened = await openFirst(["SONG.MP3"], folder);
     // Only where the system treats the two as one file.
-    if (fs.existsSync(path.join(folder, "SONG.MP3"))) assert.deepEqual(opened, { name: "Song.mp3", url: pathToFileURL(path.join(folder, "Song.mp3")).href });
+    if (fs.existsSync(path.join(folder, "SONG.MP3"))) assert.equal(opened.page.url, pathToFileURL(path.join(folder, "Song.mp3")).href);
     else assert.deepEqual(opened, { problem: "Couldn't find SONG.MP3." });
 });
 
 test("the first file that can be opened is, and a problem is given only when none can", async (t) => {
     const folder = folderWith(t, "song.mp3");
-    assert.equal((await openFirst(["gone.mp3", "song.mp3"], folder)).name, "song.mp3");
+    assert.equal((await openFirst(["gone.mp3", "song.mp3"], folder)).page.name, "song.mp3");
     assert.deepEqual(await openFirst(["gone.mp3", "also gone.mp3"], folder), { problem: "Couldn't find gone.mp3." });
     assert.deepEqual(await openFirst([folder], folder), { problem: `${path.basename(folder)} is a folder. Open a file instead.` });
 });
@@ -92,8 +96,8 @@ test("an opening waits for the page, and the newest one wins", async (t) => {
 
 test("songs and videos are tried before other files", async (t) => {
     const folder = folderWith(t, "cover.jpg", "Song.MP3", "odd.xyz");
-    assert.equal((await openFirst(["cover.jpg", "Song.MP3"], folder)).name, "Song.MP3");
-    assert.equal((await openFirst(["odd.xyz", "gone.mp3"], folder)).name, "odd.xyz");
+    assert.equal((await openFirst(["cover.jpg", "Song.MP3"], folder)).page.name, "Song.MP3");
+    assert.equal((await openFirst(["odd.xyz", "gone.mp3"], folder)).page.name, "odd.xyz");
 });
 
 test("a file that can't be opened never costs another its turn", async (t) => {
@@ -112,4 +116,129 @@ test("a file that can't be opened never costs another its turn", async (t) => {
         assert.ok(sent.some(({ name }) => name === "a.mp3"));
         assert.ok(sent.some(({ problem }) => problem === missing.problem));
     }
+});
+
+test("the page is told a file's kind, and whether there's a file each way", async (t) => {
+    const folder = folderWith(t, "1.webm", "2.opus", "3.flac", "cover.jpg", "none");
+    const told = async (name) => {
+        const { kind, previous, next } = (await openFirst([name], folder)).page;
+        return [kind, previous, next];
+    };
+    assert.deepEqual(await told("1.webm"), ["WebM", false, true]);
+    assert.deepEqual(await told("2.opus"), ["Opus", true, false]);
+    assert.deepEqual(await told("3.flac"), ["FLAC", true, false]);
+    assert.deepEqual(await told("none"), ["", true, false]);
+});
+
+test("Next and Previous go by name through the folder, and every quick press counts", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3", "3.mp4", "10.mp3", "cover.jpg");
+    const sent = [];
+    const opener = createOpener((opened) => sent.push(opened.name));
+    opener.take();
+    assert.equal(await opener.step(1), null, "nothing is open yet");
+
+    await opener.open(["1.mp3"], folder);
+    await Promise.all([opener.step(1), opener.step(1), opener.step(1)]);
+    assert.deepEqual(sent, ["1.mp3", "2.mp3", "3.mp4", "10.mp3"]);
+    assert.deepEqual(await opener.step(1), { previous: true, next: false });
+    await opener.step(-1);
+    assert.equal(sent.at(-1), "3.mp4");
+});
+
+test("Next never replaces a file opened after it was pressed", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const other = folderWith(t, "other.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    await opener.open(["1.mp3"], folder);
+    // Two presses, the second still waiting for the first.
+    await Promise.all([opener.step(1), opener.step(1), Promise.resolve().then(() => opener.open(["other.mp3"], other))]);
+    assert.equal(path.basename(opener.current()), "other.mp3");
+
+    // Pressed while the other is still being opened.
+    await opener.open(["1.mp3"], folder);
+    const opening = opener.open(["other.mp3"], other);
+    const [answer] = await Promise.all([opener.step(1), opening]);
+    assert.equal(answer, null);
+    assert.equal(path.basename(opener.current()), "other.mp3");
+});
+
+/** Make reading this folder, or asking about a file in it, wait until the returned function is called. */
+function stall(t, folder) {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    for (const method of ["stat", "readdir"]) {
+        const real = files[method];
+        t.mock.method(files, method, async (at, ...rest) => {
+            if (String(at).startsWith(folder)) await held;
+            return real(at, ...rest);
+        });
+    }
+    return release;
+}
+
+test("a folder that never answers doesn't hold up a file opened after it", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const dead = folderWith(t, "slow.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    const release = stall(t, dead);
+    const given = opener.open(["slow.mp3"], dead);
+    await opener.open(["1.mp3"], folder);
+    await opener.step(1);
+    assert.equal(path.basename(opener.current()), "2.mp3");
+    release();
+    await given;
+    assert.equal(path.basename(opener.current()), "2.mp3");
+});
+
+test("looking for files each way is about the file open now", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const slow = folderWith(t, "slow.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    await opener.open(["slow.mp3"], slow);
+    const release = stall(t, slow);
+    const old = opener.look();
+    await opener.open(["1.mp3"], folder);
+    assert.deepEqual(await opener.look(), { previous: false, next: true });
+    release();
+    assert.equal(await old, null);
+});
+
+test("a file that can't be opened doesn't cost Next its turn", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const sent = [];
+    const opener = createOpener((opened) => sent.push(opened.name ?? opened.problem));
+    opener.take();
+    await opener.open(["1.mp3"], folder);
+    await Promise.all([opener.step(1), Promise.resolve().then(() => opener.open(["gone.mp3"], folder))]);
+    assert.deepEqual(sent, ["1.mp3", "Couldn't find gone.mp3.", "2.mp3"]);
+});
+
+test("a folder that can't be read for a moment leaves Next and Previous as they were", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    await opener.open(["1.mp3"], folder);
+    fs.renameSync(folder, `${folder}-away`);
+    assert.equal(await opener.step(1), null);
+    fs.renameSync(`${folder}-away`, folder);
+    assert.deepEqual(await opener.look(), { previous: false, next: true });
+    assert.equal(path.basename(opener.current()), "1.mp3");
+    await opener.step(1);
+    assert.equal(path.basename(opener.current()), "2.mp3");
+});
+
+test("Next and Previous see files that have come and gone since", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3", "4.mp3");
+    const opener = createOpener(() => {});
+    opener.take();
+    await opener.open(["2.mp3"], folder);
+    fs.rmSync(path.join(folder, "2.mp3"));
+    fs.writeFileSync(path.join(folder, "3.mp3"), "");
+    await opener.step(1);
+    assert.equal(path.basename(opener.current()), "3.mp3");
+    for (const name of ["1.mp3", "4.mp3"]) fs.rmSync(path.join(folder, name));
+    assert.deepEqual(await opener.step(-1), { previous: false, next: false });
 });

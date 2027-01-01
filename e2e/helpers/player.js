@@ -2,13 +2,15 @@
 
 // The real app, run from source with a profile and files of the test's own. It
 // never reads or writes the settings of a Media Player installed here, its
-// sound is muted, and it stays out of the system's media controls.
+// sound is muted, and it stays out of the system's media controls, unless a test
+// asks for them. Then it's listed under an ID of its own.
 //
 // Each launch writes a net log. Once a test has passed, the logs must show the
 // app looked up no name beyond this machine.
 
 const { spawn } = require("child_process");
 const { once } = require("events");
+const { createInterface } = require("readline");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -74,23 +76,23 @@ class Player {
         return fs.readFileSync(path.join(this.root, `${name}.txt`), "utf8").trim().split("\n");
     }
 
-    #switches() {
+    #switches(systemMedia = false) {
         const netLog = path.join(this.root, `netlog-${this.netLogs.length + 1}.json`);
         this.netLogs.push(netLog);
-        return [`--user-data-dir=${this.profile}`, ...netLogSwitches(netLog), "--mute-audio", "--disable-features=HardwareMediaKeyHandling,MediaSessionService"];
+        return [`--user-data-dir=${this.profile}`, ...netLogSwitches(netLog), "--mute-audio", ...(systemMedia ? [] : ["--disable-features=HardwareMediaKeyHandling,MediaSessionService"])];
     }
 
     /**
      * Launch the app, and return its window's page once the frame is up.
      * @param {string[]} [args] - What follows the app on the command line.
-     * @param {{ cwd?: string, colorScheme?: "light" | "dark" }} [options]
+     * @param {{ cwd?: string, colorScheme?: "light" | "dark", systemMedia?: boolean }} [options]
      */
-    async launch(args = [], { cwd = this.root, colorScheme = "light" } = {}) {
+    async launch(args = [], { cwd = this.root, colorScheme = "light", systemMedia = false } = {}) {
         this.app = await electron.launch({
             executablePath: require("electron"),
-            args: ["-r", QUIET, ...this.#switches(), APP_DIR, ...args],
+            args: ["-r", QUIET, ...this.#switches(systemMedia), APP_DIR, ...args],
             cwd,
-            env: this.#watched("first"),
+            env: { ...this.#watched("first"), ...(systemMedia ? { DMP_TEST_APP_ID: this.appId } : {}) },
             colorScheme,
         });
         this.runs.push(this.app);
@@ -115,12 +117,30 @@ class Player {
         return code;
     }
 
+    /** This test's own name in Windows' media controls. */
+    get appId() {
+        return `dmp.test.${path.basename(this.root)}`;
+    }
+
+    /** Windows' media controls for this test's app. Returns a function that sends a command, and resolves with the answer. */
+    async systemMedia() {
+        this.controls = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "system-media.ps1"), "-Id", this.appId]);
+        const lines = createInterface({ input: this.controls.stdout })[Symbol.asyncIterator]();
+        const answer = async () => (await lines.next()).value;
+        if (await answer() !== "ready") throw new Error("Windows' media controls can't be reached.");
+        return (command) => {
+            this.controls.stdin.write(`${command}\n`);
+            return answer();
+        };
+    }
+
     async quit() {
         await this.app.close();
         this.runs = this.runs.filter((run) => run !== this.app);
     }
 
     async end() {
+        this.controls?.kill();
         for (const run of this.runs) await run.close();
     }
 }
@@ -148,7 +168,7 @@ async function expectPlaying(page, name) {
 }
 
 /** Drop files from disk on part of the page, as a person drags them from a folder. */
-async function dropFiles(page, files, on = "#player-view") {
+async function dropFiles(page, files, on = "#player-view", events = ["dragenter", "dragover", "drop"]) {
     const picker = await page.evaluateHandle(() => {
         const input = document.createElement("input");
         Object.assign(input, { type: "file", multiple: true, hidden: true });
@@ -162,7 +182,7 @@ async function dropFiles(page, files, on = "#player-view") {
         input.remove();
         return transfer;
     }, picker);
-    for (const type of ["dragenter", "dragover", "drop"]) await page.locator(on).dispatchEvent(type, { dataTransfer });
+    for (const type of events) await page.locator(on).dispatchEvent(type, { dataTransfer });
 }
 
 module.exports = { test, expect, expectPlaying, dropFiles };
