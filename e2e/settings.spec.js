@@ -9,7 +9,8 @@ const OLD = {
     volume: "35", tempo: 90, pitch: -1.8, linked: false, loop: true,
     visualiserFftSize: "4096", eqStaysPaused: true, lastOpenedDirectory: "C:\\Music",
 };
-const CARRIED = { ...OLD, volume: 35, visualiserFftSize: 4096 };
+const { loop, ...SAME } = OLD;
+const CARRIED = { ...SAME, volume: 35, visualiserFftSize: 4096, repeat: "one" };
 
 const settingsIn = (page) => page.evaluate(() => window.kitAPI.getSettings());
 const volumeIn = (page) => page.locator("#media").evaluate((media) => Math.round(media.volume * 100));
@@ -47,7 +48,7 @@ test("a second launch never reads or writes the settings", async ({ player }) =>
 test("the app opens with its defaults when the settings file is damaged, and keeps the file", async ({ player }) => {
     player.writeSettings("{\"volume\": 3");
     const page = await player.launch();
-    expect(await settingsIn(page)).toMatchObject({ volume: 100, tempo: 100, loop: false });
+    expect(await settingsIn(page)).toMatchObject({ volume: 100, tempo: 100, repeat: "off" });
     const kept = fs.readdirSync(player.profile).filter((name) => name.startsWith("config.damaged-"));
     expect(kept).toHaveLength(1);
     expect(fs.readFileSync(path.join(player.profile, kept[0]), "utf8")).toBe("{\"volume\": 3");

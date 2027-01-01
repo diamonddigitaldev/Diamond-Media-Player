@@ -183,10 +183,21 @@ function createControls(media, { step }) {
 
     // -- Repeat -----------------------------------------------------------------------------
 
-    function setRepeat(on) {
-        media.loop = on;
-        $("repeat").setAttribute("aria-pressed", String(on));
-        $("repeat").firstElementChild.textContent = on ? "repeat_one" : "repeat";
+    /** Each mode's icon and words, in the order the button steps through them. */
+    const REPEAT_MODES = {
+        off: { icon: "repeat", label: "Repeat: Off" },
+        one: { icon: "repeat_one", label: "Repeat: One file" },
+    };
+    let repeat = "off";
+
+    function setRepeat(mode) {
+        repeat = mode;
+        media.loop = mode === "one";
+        const button = $("repeat");
+        button.classList.toggle("on", mode !== "off");
+        button.firstElementChild.textContent = REPEAT_MODES[mode].icon;
+        button.title = REPEAT_MODES[mode].label;
+        button.setAttribute("aria-label", button.title);
     }
 
     // -- The buttons ------------------------------------------------------------------------
@@ -196,8 +207,9 @@ function createControls(media, { step }) {
     $("next").addEventListener("click", () => step(1));
     $("mute").addEventListener("click", toggleMute);
     $("repeat").addEventListener("click", () => {
-        setRepeat(!media.loop);
-        window.kitAPI.setSettings({ loop: media.loop });
+        const modes = Object.keys(REPEAT_MODES);
+        setRepeat(modes[(modes.indexOf(repeat) + 1) % modes.length]);
+        window.kitAPI.setSettings({ repeat });
     });
 
     /** Say whether there's a file each way, here and in the system's media controls. */

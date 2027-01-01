@@ -19,6 +19,8 @@ function keepOldSettings(old) {
         if (SETTINGS_CHECKS[key] && !SETTINGS_CHECKS[key](value)) continue;
         kept[key] = value;
     }
+    // Repeat was "loop", on or off.
+    if (old.loop === true) kept.repeat = "one";
     return kept;
 }
 

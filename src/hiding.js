@@ -1,8 +1,8 @@
 "use strict";
 
-// Full screen: the button, and hiding the controls over a video. They go after
+// Full screen: the button, and hiding the controls over a video. They slide away after
 // two seconds with the mouse still, on a click on the picture, or on Escape, and
-// come back when the mouse moves. A song keeps them.
+// slide back when the mouse moves. A song keeps them.
 
 const IDLE_MS = 2000;
 /** How far the mouse moves before the controls come back, as the hand often moves a little after a click. */
@@ -20,14 +20,13 @@ function createHiding({ media, picture, bar, button, isVideo }) {
     /** Set while a button of the mouse is down, such as on a slider held still. */
     let held = false;
 
+    const isAway = () => bar.classList.contains("slid-away");
     const canHide = () => shell?.fullScreen === true && isVideo() && !picture.closest(".kit-view-hidden, [hidden]");
 
     function show() {
         clearTimeout(timer);
         hiddenAt = null;
-        if (bar.hidden && !bar.dataset.hiding) return;
-        delete bar.dataset.hiding;
-        bar.hidden = false;
+        bar.classList.remove("slid-away");
         document.documentElement.classList.remove("no-cursor");
         timer = setTimeout(hideWhenIdle, IDLE_MS);
     }
@@ -36,8 +35,7 @@ function createHiding({ media, picture, bar, button, isVideo }) {
         if (!canHide()) return;
         clearTimeout(timer);
         if (bar.contains(document.activeElement)) document.activeElement.blur();
-        bar.dataset.hiding = "true";
-        bar.hidden = true;
+        bar.classList.add("slid-away");
         document.documentElement.classList.add("no-cursor");
     }
 
@@ -58,7 +56,7 @@ function createHiding({ media, picture, bar, button, isVideo }) {
     for (const event of ["pointerup", "pointercancel"]) {
         document.addEventListener(event, () => {
             held = false;
-            if (!bar.hidden) show();
+            if (!isAway()) show();
         }, true);
     }
 
@@ -67,7 +65,7 @@ function createHiding({ media, picture, bar, button, isVideo }) {
     // What counts is how they were when the button went down: moving during the click,
     // or tapping a touchscreen, shows them before "click" arrives.
     let hiddenOnPress = false;
-    picture.addEventListener("pointerdown", () => { hiddenOnPress = bar.hidden; }, true);
+    picture.addEventListener("pointerdown", () => { hiddenOnPress = isAway(); }, true);
     picture.addEventListener("click", ({ clientX: x, clientY: y }) => {
         if (!canHide()) return;
         if (hiddenOnPress) {
@@ -80,7 +78,7 @@ function createHiding({ media, picture, bar, button, isVideo }) {
 
     window.kit.keys.onKey((event) => {
         if (event.key === "Tab") show();
-        if (event.key !== "Escape" || event.repeat || bar.hidden || !canHide()) return;
+        if (event.key !== "Escape" || event.repeat || isAway() || !canHide()) return;
         // The kit leaves full screen on an Escape the app hasn't used, so the next one does.
         event.preventDefault();
         hide();

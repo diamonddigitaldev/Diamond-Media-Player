@@ -57,6 +57,7 @@ What the app does, with the test that checks each one. A feature is added here i
 | Full screen | F11 fills the screen with the picture, and the controls float 20 pixels inside its edges | `e2e/full-screen.spec.js`: F11 fills the screen with the picture, the controls float over it, and F11 goes back |
 | Full screen | Over a video, the controls hide when the mouse is still | `e2e/full-screen.spec.js`: over a video in full screen, the controls go when the mouse is still, and come back when it moves or the video pauses |
 | Full screen | The controls hide over a video that was slow to load | `e2e/full-screen.spec.js`: the controls hide over a video that was slow to load |
+| Full screen | The controls slide out of sight and back | `e2e/full-screen.spec.js`: the controls slide out of sight and back |
 | Full screen | A click on a video hides or shows the controls | `e2e/full-screen.spec.js`: a click on a video in full screen hides the controls, and another shows them |
 | Full screen | Escape hides the controls over a video, then leaves | `e2e/full-screen.spec.js`: Escape hides the controls over a video, then leaves full screen |
 | Full screen | A song keeps its controls, and Escape leaves at once | `e2e/full-screen.spec.js`: a song keeps its controls in full screen, after a video that hid them too, and Escape leaves |

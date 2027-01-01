@@ -100,6 +100,27 @@ test("a click on a video in full screen hides the controls, and another shows th
     await expect(controls(page)).toBeVisible();
 });
 
+test("the controls slide out of sight and back", async ({ player }) => {
+    const page = await fillScreen(player, "film.mp4");
+    const slide = (away) => page.evaluate((gone) => new Promise((resolve) => {
+        const bar = document.getElementById("controls");
+        const shownAt = [];
+        const look = () => {
+            const { top } = bar.getBoundingClientRect();
+            if (getComputedStyle(bar).visibility === "visible") shownAt.push(top);
+            if (gone ? top >= innerHeight : shownAt.length > 1 && top === shownAt.at(-2) && top < innerHeight - bar.offsetHeight) resolve(new Set(shownAt).size);
+            else requestAnimationFrame(look);
+        };
+        look();
+        if (gone) document.getElementById("picture").click();
+        else document.dispatchEvent(new MouseEvent("mousemove", { clientX: 500, clientY: 200 }));
+    }), away);
+    expect(await slide(true)).toBeGreaterThan(3);
+    await expect(controls(page)).toBeHidden();
+    expect(await slide(false)).toBeGreaterThan(3);
+    await expect(controls(page)).toBeVisible();
+});
+
 test("Escape hides the controls over a video, then leaves full screen", async ({ player }) => {
     const page = await fillScreen(player, "film.mp4");
     await page.keyboard.press("Escape");

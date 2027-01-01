@@ -34,11 +34,15 @@ const SETTINGS_DEFAULTS = {
     tempo: 100,
     pitch: 0,
     linked: true,
-    loop: false,
+    // A name, not on or off, so there can be more modes.
+    repeat: "off",
     visualiserFftSize: 1024,
     eqStaysPaused: false,
     lastOpenedDirectory: "",
 };
+
+/** What Repeat does, in the order its button steps through them. */
+const REPEAT_MODES = ["off", "one"];
 
 const between = (min, max) => (n) => n >= min && n <= max;
 
@@ -47,6 +51,7 @@ const SETTINGS_CHECKS = {
     volume: (n) => Number.isInteger(n) && between(0, 100)(n),
     tempo: between(50, 150),
     pitch: between(-12, 12),
+    repeat: (mode) => REPEAT_MODES.includes(mode),
     visualiserFftSize: (n) => [256, 512, 1024, 2048, 4096].includes(n),
 };
 

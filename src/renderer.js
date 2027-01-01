@@ -100,9 +100,9 @@ document.getElementById("show-in-folder").addEventListener("click", () => app.sh
 
 // -- Starting --------------------------------------------------------------------------
 
-window.kitAPI.getSettings().then(async ({ volume, loop }) => {
+window.kitAPI.getSettings().then(async ({ volume, repeat }) => {
     controls.setSavedVolume(volume);
-    controls.setRepeat(loop);
+    controls.setRepeat(repeat);
     app.onOpened(open);
     for (const opened of await app.takeWaiting()) open(opened);
 });

@@ -21,6 +21,10 @@
 #media { position: absolute; inset: 0; width: 100%; height: 100%; }
 #song-icon { position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent-text); font-size: 96px; pointer-events: none; }
 .kit-edge-to-edge #picture { border: 0; border-radius: 0; }
+
+/* Over a video in full screen, the controls slide out of sight and back. Out of sight, they can't be tabbed to. */
+.kit-edge-to-edge #controls { transition: transform var(--dur-default) ease; }
+.kit-edge-to-edge #controls.slid-away { visibility: hidden; transform: translateY(calc(100% + 1.25rem)); pointer-events: none; transition: transform calc(var(--dur-default) * 5 / 3) ease, visibility 0s calc(var(--dur-default) * 5 / 3); }
 .no-cursor, .no-cursor * { cursor: none !important; }
 
 /* Lit while a file is dragged over the window, as the kit's list box is. */
@@ -42,7 +46,7 @@
 .player-button { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
 .player-button .material-icons-round { font-size: 21px; }
 .player-button:hover { background: rgba(var(--accent-rgb), var(--wash-hover-fill)); }
-.player-button[aria-pressed="true"] { color: var(--accent-text); }
+.player-button.on { color: var(--accent-text); }
 .player-button:disabled { background: transparent; opacity: var(--opacity-disabled, 0.4); }
 .player-play { width: 46px; height: 46px; background: var(--accent); color: var(--accent-contrast); }
 .player-play:hover { background: var(--accent-hover); }

@@ -143,13 +143,17 @@ test("Mute silences the player, and Unmute brings its volume back", async ({ pla
 
 test("Repeat plays a file again, and is kept", async ({ player }) => {
     const page = await player.launch([player.addFile("short.mp3", "short.mp3")]);
-    await button(page, "Repeat").click();
-    await expect(button(page, "Repeat")).toHaveAttribute("aria-pressed", "true");
+    await button(page, "Repeat: Off").click();
+    await expect(button(page, "Repeat: One file")).toHaveAttribute("title", "Repeat: One file");
     await expect(page.locator("#repeat .material-icons-round")).toHaveText("repeat_one");
-    await expect.poll(async () => (await saved(page)).loop).toBe(true);
+    await expect.poll(async () => (await saved(page)).repeat).toBe("one");
     await inMedia(page, (media) => media.addEventListener("seeked", () => { window.again = true; }));
     await page.waitForFunction(() => window.again);
     expect(await paused(page)).toBe(false);
+    await button(page, "Repeat: One file").click();
+    await expect(button(page, "Repeat: Off")).toBeVisible();
+    await expect(page.locator("#repeat .material-icons-round")).toHaveText("repeat");
+    await expect.poll(async () => (await saved(page)).repeat).toBe("off");
 });
 
 async function playToEnd(player, made) {

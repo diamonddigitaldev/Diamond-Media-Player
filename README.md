@@ -32,7 +32,7 @@ It's made for listening closely, whether you're checking a mix against a loudnes
 - **LUFS Metering** - Live loudness readings, with the peak RMS level beside them.
 - **Left and Right Meters** - Each channel has its own level meter.
 - **Tempo and Pitch** - Change the speed from 50% to 150% and the pitch by up to 12 semitones either way. Link them to move together, or reset both in one click.
-- **Folder Playback** - Previous and next step through the other files in the same folder, and loop repeats the current one.
+- **Folder Playback** - Previous and next step through the other files in the same folder, and Repeat plays the current one again.
 - **Full Screen** - Press **F11** to fill the screen.
 - **Simple Controls** - Everything is in one window, with the controls where you expect them, and it follows your system's light or dark theme.
 
