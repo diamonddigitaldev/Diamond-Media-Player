@@ -3,7 +3,7 @@
 const { test, expect, expectPlaying } = require("./helpers/player");
 
 const button = (page, name) => page.getByRole("region", { name: "Player Controls" }).getByRole("button", { name, exact: true });
-const inMedia = (page, read) => page.locator("#media").evaluate(read);
+const inMedia = (page, read, arg) => page.locator("#media").evaluate(read, arg);
 const paused = (page) => inMedia(page, (media) => media.paused);
 const time = (page) => inMedia(page, (media) => media.currentTime);
 const heard = (page) => inMedia(page, (media) => Math.round(media.volume * 100));
@@ -297,10 +297,10 @@ test("a song played again while the slider is held at its end carries on when it
 });
 
 /** Hold End on the position slider for a second, and count how often the file goes back to its start. */
-async function holdEnd(player, repeat) {
+async function holdEnd(player, repeat, name = "song.mp3") {
     player.writeSettings({ settings: { repeat }, settingsSchema: 1 });
-    const page = await player.launch([player.addFile("song.mp3")]);
-    await expectPlaying(page, "song.mp3");
+    const page = await player.launch([player.addFile(name)]);
+    await expectPlaying(page, name);
     await inMedia(page, (media) => {
         window.toStart = 0;
         media.addEventListener("seeking", () => { if (media.currentTime < 1) window.toStart++; });
@@ -323,8 +323,28 @@ test("End held on the position slider goes to the end and stops at the start", a
 });
 
 test("End held on the position slider goes round once on Repeat", async ({ player }) => {
-    const page = await holdEnd(player, "one");
+    // A video's length is right from the start, and goes round sooner.
+    const page = await holdEnd(player, "one", "film.mp4");
     expect(await paused(page)).toBe(false);
+});
+
+test("a song longer than it first seemed keeps its place when the slider is pressed near its end", async ({ player }) => {
+    const page = await player.launch([player.addFile("guessed.mp3", "guessed.mp3")]);
+    await expect(button(page, "Pause")).toBeVisible();
+    await expect.poll(() => inMedia(page, (media) => media.readyState)).toBe(4);
+    const guessed = await inMedia(page, (media) => media.duration);
+    await hold(page, 1);
+    await letGo(page);
+    await expect(button(page, "Play")).toBeVisible();
+    await expect.poll(() => time(page)).toBeLessThan(0.2);
+    expect(await inMedia(page, (media) => media.duration)).toBeGreaterThan(guessed + 1);
+
+    await inMedia(page, (media, at) => { media.currentTime = at; }, guessed + 0.5);
+    await expect.poll(() => time(page)).toBeGreaterThan(guessed);
+    await hold(page);
+    await letGo(page);
+    await page.waitForTimeout(300);
+    expect(await time(page)).toBeGreaterThan(guessed);
 });
 
 test("a file with nothing in it doesn't play over and over", async ({ player }) => {

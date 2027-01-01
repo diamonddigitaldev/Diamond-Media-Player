@@ -93,7 +93,9 @@ function createControls(media, { step }) {
     /** Go to a time. Does nothing in a file that isn't loaded or can't be played. */
     function seekTo(seconds) {
         if (media.readyState === 0) return;
-        endSentTo = seconds >= media.duration ? media.duration : Infinity;
+        const toEnd = seconds >= media.duration;
+        endSentTo = toEnd ? media.duration : Infinity;
+        if (toEnd) endedOnKey = true;
         media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(media.duration, seconds) : seconds);
         showTime();
     }
@@ -140,6 +142,7 @@ function createControls(media, { step }) {
         if (media.currentTime >= Math.min(media.duration, endSentTo)) {
             if (seeking) return;
             endedOnKey = true;
+            endSentTo = Infinity;
             // On Repeat, Chromium plays it again by itself.
             if (!media.loop || media.paused) rewind();
         } else if (resume) {
