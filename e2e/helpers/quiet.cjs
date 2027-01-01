@@ -12,6 +12,12 @@ const { app } = require("electron");
 const at = process.argv.indexOf(__filename);
 if (at > 0) process.argv.splice(at - 1, 2);
 
+// For a test of the system's media controls: an ID of its own, so it only ever controls its own copy.
+if (process.env.DMP_TEST_APP_ID) {
+    app.setAppUserModelId(process.env.DMP_TEST_APP_ID);
+    app.setAppUserModelId = () => {};
+}
+
 app.on("browser-window-created", (_event, win) => {
     win.show = () => win.showInactive();
     win.focus = () => {};
@@ -30,6 +36,8 @@ Module._load = function (name, ...rest) {
                 if (options?.show !== false) this.showInactive();
             }
         }
+        // BrowserWindow.getAllWindows() finds windows by this name.
+        Object.defineProperty(QuietWindow, "name", { value: "BrowserWindow" });
         quiet = new Proxy(loaded, { get: (target, key) => (key === "BrowserWindow" ? QuietWindow : target[key]) });
     }
     return quiet;

@@ -23,4 +23,33 @@ What the app does, with the test that checks each one. A feature is added here i
 | Opening | Open File plays the file chosen, and remembers its folder | `e2e/opening.spec.js`: Open File in the menu plays the file chosen, and opens in that folder next time |
 | Opening | Says when a file isn't there | `e2e/opening.spec.js`: a file that isn't there says so, and leaves what's playing alone |
 | Playing | Says when a file can't be played | `e2e/opening.spec.js`: a file that can't be played says so, and the next one plays |
-| Playing | Plays, pauses and moves through a file | `e2e/opening.spec.js`: a file can be paused, played on and moved through from the keyboard |
+| Opening | A song opened straight after another at launch plays from its start | `e2e/controls.spec.js`: of two songs opened straight after launch, the second plays from its start |
+| Opening | The empty view is the drop area, and a file dragged over one that's playing shows where it lands | `e2e/full-screen.spec.js`: the empty view is the drop zone, and a file dragged over one that's playing lights it |
+| Playing | Plays, pauses and moves through a song or video with the mouse, and shows its name, kind and size | `e2e/controls.spec.js`: a song plays, pauses and is moved through with the mouse |
+| Playing | The same for a video | `e2e/controls.spec.js`: a video plays, pauses and is moved through with the mouse |
+| Playing | Plays and moves through a song from the keyboard, and every control is reached with Tab | `e2e/controls.spec.js`: a song is played and moved through from the keyboard |
+| Playing | The same for a video | `e2e/controls.spec.js`: a video is played and moved through from the keyboard |
+| Playing | Holding Space is one press | `e2e/controls.spec.js`: holding Space plays or pauses once |
+| Playing | Space does nothing with no file open | `e2e/controls.spec.js`: Space does nothing until a file is open, and there are no controls |
+| Playing | A song that ends goes back to its start, paused | `e2e/controls.spec.js`: a song that ends goes back to its start, ready to play again |
+| Playing | The same for a video | `e2e/controls.spec.js`: a video that ends goes back to its start, ready to play again |
+| Playing | Repeat plays a file again, and is kept | `e2e/controls.spec.js`: Repeat plays a file again, and is kept |
+| Playing | The controls are there in every section, and the arrow keys work in Player only | `e2e/controls.spec.js`: the controls stay under every section, and the arrow keys are the Player's |
+| Playing | A file that can't be played offers Play Next | `e2e/controls.spec.js`: a file that can't be played can't be moved through, and Play Next goes on |
+| Playing | A file that can't be played offers Show in Folder | `e2e/controls.spec.js`: Show in Folder shows the file that can't be played |
+| Volume | Changes with the slider and the arrow keys, down to silence, and is kept | `e2e/controls.spec.js`: the volume is changed with the slider and the arrow keys, and is kept |
+| Volume | Mute, and Unmute at the same volume | `e2e/controls.spec.js`: Mute silences the player, and Unmute brings its volume back |
+| Folder | Next and Previous go by name, with 2 before 10 | `test/folder.test.js`: a folder's songs and videos are in order of name, with 2 before 10 |
+| Folder | Next and Previous stop at the ends of the folder | `e2e/controls.spec.js`: Next and Previous go through the folder by name, and stop at its ends |
+| Folder | Every quick press of Next counts | `test/opening.test.js`: Next and Previous go by name through the folder, and every quick press counts |
+| Folder | Files added or deleted since are noticed | `test/opening.test.js`: Next and Previous see files that have come and gone since |
+| Media keys | Windows shows the file's name, and its buttons work | `e2e/media-keys.spec.js`: Windows shows the file's name, and its buttons play, pause and go through the folder |
+| Media keys | Short files are there, and so is one that has ended or is muted | `e2e/media-keys.spec.js`: a short file that has ended or is muted stays in Windows' media controls |
+| Media keys | Songs opened one after another are all there | `e2e/media-keys.spec.js`: songs opened one after another are all in Windows' media controls |
+| Full screen | F11 fills the screen with the picture, and the controls float 20 pixels inside its edges | `e2e/full-screen.spec.js`: F11 fills the screen with the picture, the controls float over it, and F11 goes back |
+| Full screen | Over a video, the controls hide when the mouse is still | `e2e/full-screen.spec.js`: over a video in full screen, the controls go when the mouse is still, and come back when it moves or the video pauses |
+| Full screen | A click on a video hides or shows the controls | `e2e/full-screen.spec.js`: a click on a video in full screen hides the controls, and another shows them |
+| Full screen | Escape hides the controls over a video, then leaves | `e2e/full-screen.spec.js`: Escape hides the controls over a video, then leaves full screen |
+| Full screen | A song keeps its controls, and Escape leaves at once | `e2e/full-screen.spec.js`: a song keeps its controls in full screen, after a video that hid them too, and Escape leaves |
+| Full screen | In a window, the controls never hide | `e2e/full-screen.spec.js`: in a window, a video keeps its controls |
+| Layout | The drop area, the picture and the controls share their edges with the title and the last button | `e2e/full-screen.spec.js`: the drop area, the picture and the controls share their edges with the title and the last button, at three widths |

@@ -1,0 +1,238 @@
+"use strict";
+
+const { test, expect, expectPlaying } = require("./helpers/player");
+
+const button = (page, name) => page.getByRole("region", { name: "Player Controls" }).getByRole("button", { name, exact: true });
+const inMedia = (page, read) => page.locator("#media").evaluate(read);
+const paused = (page) => inMedia(page, (media) => media.paused);
+const time = (page) => inMedia(page, (media) => media.currentTime);
+const heard = (page) => inMedia(page, (media) => Math.round(media.volume * 100));
+const saved = (page) => page.evaluate(() => window.kitAPI.getSettings());
+
+/** Press the mouse on a slider, this far along it. */
+async function clickSlider(page, slider, part) {
+    const { x, y, width, height } = await slider.boundingBox();
+    await page.mouse.click(x + width * part, y + height / 2);
+}
+
+async function useMouse(player, name, about) {
+    const page = await player.launch([player.addFile(name)]);
+    await expectPlaying(page, name);
+    await expect(page.locator("#media-about")).toHaveText(about);
+
+    await button(page, "Pause").click();
+    await expect(button(page, "Play")).toBeVisible();
+    expect(await paused(page)).toBe(true);
+    await clickSlider(page, page.getByRole("slider", { name: "Position" }), 0.5);
+    await expect.poll(() => time(page)).toBeGreaterThan(28);
+    expect(await time(page)).toBeLessThan(32);
+    await expect(page.locator("#time-now")).toHaveText(/^0:(29|30)$/);
+    await expect(page.locator("#time-left")).toHaveText(/^-0:(3[01])$/);
+
+    await button(page, "Play").click();
+    await expect(button(page, "Pause")).toBeVisible();
+    await expect.poll(() => time(page)).toBeGreaterThan(30.2);
+}
+
+test("a song plays, pauses and is moved through with the mouse", ({ player }) => useMouse(player, "My song.mp3", "MP3"));
+test("a video plays, pauses and is moved through with the mouse", ({ player }) => useMouse(player, "My film.mp4", "MP4 · 640 × 360"));
+
+async function useKeyboard(player, name) {
+    const page = await player.launch([player.addFile(name)]);
+    await expectPlaying(page, name);
+    await page.keyboard.press("Space");
+    await expect.poll(() => paused(page)).toBe(true);
+    const from = await time(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => time(page)).toBeCloseTo(from + 20, 1);
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => time(page)).toBeCloseTo(from + 10, 1);
+    await page.keyboard.press("Space");
+    await expect.poll(() => paused(page)).toBe(false);
+
+    // Every control can be reached, and Space presses the one it's on.
+    await page.locator("#previous").evaluate((first) => { first.disabled = false; });
+    await page.locator("#position").focus();
+    for (const id of ["previous", "play", "next", "repeat", "mute", "volume", "full-screen"]) {
+        await page.locator("#next").evaluate((next) => { next.disabled = false; });
+        await page.keyboard.press("Tab");
+        await expect(page.locator(`#${id}`)).toBeFocused();
+    }
+    await page.locator("#mute").focus();
+    await page.keyboard.press("Space");
+    await expect(button(page, "Unmute")).toBeVisible();
+    expect(await paused(page)).toBe(false);
+}
+
+test("a song is played and moved through from the keyboard", ({ player }) => useKeyboard(player, "song.mp3"));
+test("a video is played and moved through from the keyboard", ({ player }) => useKeyboard(player, "film.mp4"));
+
+test("holding Space plays or pauses once", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await inMedia(page, (media) => {
+        window.changes = 0;
+        for (const event of ["play", "pause"]) media.addEventListener(event, () => { window.changes++; });
+    });
+    for (let press = 0; press < 6; press++) await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.changes)).toBe(1);
+    await page.keyboard.press("Control+Space");
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.changes)).toBe(1);
+});
+
+test("Space does nothing until a file is open, and there are no controls", async ({ player }) => {
+    const page = await player.launch();
+    await expect(page.locator("#controls")).toBeHidden();
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(200);
+    expect(await paused(page)).toBe(true);
+    expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("none");
+});
+
+test("the volume is changed with the slider and the arrow keys, and is kept", async ({ player }) => {
+    player.writeSettings({ settings: { volume: 50 }, settingsSchema: 1 });
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    expect(await heard(page)).toBe(50);
+
+    // Ten steps down is silence, not a little above it.
+    for (let step = 0; step < 10; step++) await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#mute .material-icons-round")).toHaveText("volume_off");
+    expect(await inMedia(page, (media) => media.volume)).toBe(0);
+    await expect.poll(async () => (await saved(page)).volume).toBe(0);
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#mute .material-icons-round")).toHaveText("volume_down");
+
+    const slider = page.getByRole("slider", { name: "Volume" });
+    await clickSlider(page, slider, 0.8);
+    const now = await heard(page);
+    expect(now).toBeGreaterThan(75);
+    expect(now).toBeLessThan(90);
+    await expect(slider).toHaveAttribute("title", `${now}%`);
+    await expect(page.locator("#mute .material-icons-round")).toHaveText("volume_up");
+    await expect.poll(async () => (await saved(page)).volume).toBe(now);
+
+    // The slider let go of the keyboard, so Space is the player's again.
+    await page.keyboard.press("Space");
+    await expect.poll(() => paused(page)).toBe(true);
+});
+
+test("Mute silences the player, and Unmute brings its volume back", async ({ player }) => {
+    player.writeSettings({ settings: { volume: 70 }, settingsSchema: 1 });
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await button(page, "Mute").click();
+    expect(await heard(page)).toBe(0);
+    // Muted isn't a volume to keep for the next launch.
+    expect((await saved(page)).volume).toBe(70);
+    await page.keyboard.press("ArrowDown");
+    expect(await heard(page)).toBe(0);
+    await button(page, "Unmute").click();
+    expect(await heard(page)).toBe(70);
+
+    // From 0% it goes back to the last volume that could be heard.
+    await clickSlider(page, page.getByRole("slider", { name: "Volume" }), 0.001);
+    expect(await heard(page)).toBe(0);
+    await button(page, "Unmute").click();
+    expect(await heard(page)).toBe(70);
+});
+
+test("Repeat plays a file again, and is kept", async ({ player }) => {
+    const page = await player.launch([player.addFile("short.mp3", "short.mp3")]);
+    await button(page, "Repeat").click();
+    await expect(button(page, "Repeat")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await saved(page)).loop).toBe(true);
+    await inMedia(page, (media) => media.addEventListener("seeked", () => { window.again = true; }));
+    await page.waitForFunction(() => window.again);
+    expect(await paused(page)).toBe(false);
+});
+
+async function playToEnd(player, made) {
+    player.writeSettings({ settings: { volume: 40 }, settingsSchema: 1 });
+    const page = await player.launch([player.addFile(made, made)]);
+    await expect(button(page, "Play")).toBeVisible();
+    // Paused at its start, as Chromium drops a player that has ended from the system's media controls.
+    await expect.poll(() => inMedia(page, (media) => [media.paused, media.ended, media.currentTime < 0.2, Math.round(media.volume * 100)]))
+        .toEqual([true, false, true, 40]);
+    expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
+    await page.keyboard.press("Space");
+    await expect(button(page, "Pause")).toBeVisible();
+    await expect.poll(() => time(page)).toBeGreaterThan(0.5);
+}
+
+test("a song that ends goes back to its start, ready to play again", ({ player }) => playToEnd(player, "short.mp3"));
+test("a video that ends goes back to its start, ready to play again", ({ player }) => playToEnd(player, "short.mp4"));
+
+test("Next and Previous go through the folder by name, and stop at its ends", async ({ player }) => {
+    for (const name of ["2.mp3", "10.mp4", "3.mp3"]) player.addFile(name);
+    const page = await player.launch(["3.mp3"], { cwd: player.folder });
+    await expectPlaying(page, "3.mp3");
+    await button(page, "Next").click();
+    await expectPlaying(page, "10.mp4");
+    await expect(button(page, "Next")).toBeDisabled();
+    await button(page, "Previous").click();
+    await expectPlaying(page, "3.mp3");
+    await button(page, "Previous").click();
+    await expectPlaying(page, "2.mp3");
+    await expect(button(page, "Previous")).toBeDisabled();
+});
+
+test("a file that can't be played can't be moved through, and Play Next goes on", async ({ player }) => {
+    player.addFile("1.mp3", "damaged.mp3");
+    player.addFile("2.mp3");
+    const page = await player.launch(["1.mp3"], { cwd: player.folder });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await expect(page.locator("#media-about")).toHaveText("Can't be played");
+    await expect(button(page, "Play")).toBeDisabled();
+    await clickSlider(page, page.locator("#position"), 0.5);
+    await page.locator("#position").evaluate((slider) => slider.dispatchEvent(new Event("input")));
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(200);
+    expect(errors).toEqual([]);
+    expect(await time(page)).toBe(0);
+
+    await page.getByRole("button", { name: "Play Next" }).click();
+    await expectPlaying(page, "2.mp3");
+    expect(await inMedia(page, (media) => media.played.start(0))).toBeLessThan(0.1);
+});
+
+test("Show in Folder shows the file that can't be played", async ({ player }) => {
+    const file = player.addFile("broken.mp3", "damaged.mp3");
+    const page = await player.launch([file]);
+    await player.app.evaluate(({ shell }) => { shell.showItemInFolder = (shown) => { globalThis.shown = shown; }; });
+    await page.getByRole("button", { name: "Show in Folder" }).click();
+    await expect.poll(() => player.app.evaluate(() => globalThis.shown)).toBe(file);
+});
+
+test("of two songs opened straight after launch, the second plays from its start", async ({ player }) => {
+    const files = [player.addFile("first.mp3"), player.addFile("second.mp3")];
+    const page = await player.launch();
+    // Nothing interrupts it: no second start, no jump, and no moment of silence.
+    await inMedia(page, (media) => {
+        window.interrupted = [];
+        for (const event of ["pause", "seeking", "volumechange"]) media.addEventListener(event, () => window.interrupted.push(event));
+    });
+    await page.evaluate(([first, second]) => Promise.all([window.electronAPI.openDropped([first]), window.electronAPI.openDropped([second])]), files);
+    await expectPlaying(page, "second.mp3");
+    await expect.poll(() => time(page)).toBeGreaterThan(0.5);
+    expect(await page.evaluate(() => window.interrupted)).toEqual([]);
+});
+
+test("the controls stay under every section, and the arrow keys are the Player's", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(button(page, "Pause")).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect.poll(() => paused(page)).toBe(true);
+    const before = await time(page);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(200);
+    expect(await time(page)).toBe(before);
+});

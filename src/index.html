@@ -23,20 +23,21 @@
     </div>
 
     <section id="player-view">
-        <div id="player-empty"></div>
+        <div id="player-empty" class="kit-list-box"></div>
         <div id="player-problem" class="player-message" role="alert" hidden>
             <span class="material-icons-round" aria-hidden="true">error_outline</span>
             <h2>This File Can't Be Played</h2>
             <p id="problem-text"></p>
-        </div>
-        <figure id="player-media" hidden>
-            <div id="picture">
-                <!-- One element plays songs and videos both. The controls are the browser's own. -->
-                <video id="media" controls controlslist="nodownload noremoteplayback" disableremoteplayback></video>
-                <span id="song-icon" class="material-icons-round" aria-hidden="true" hidden>music_note</span>
+            <div class="d-flex gap-2">
+                <button id="play-next" type="button" class="btn btn-sm btn-primary">Play Next</button>
+                <button id="show-in-folder" type="button" class="btn btn-sm btn-secondary">Show in Folder</button>
             </div>
-            <figcaption id="media-name"></figcaption>
-        </figure>
+        </div>
+        <div id="picture" hidden>
+            <!-- One element plays songs and videos both. -->
+            <video id="media" disableremoteplayback></video>
+            <span id="song-icon" class="material-icons-round" aria-hidden="true" hidden>music_note</span>
+        </div>
     </section>
 
     <section id="queue-view">
@@ -46,7 +47,35 @@
         </div>
     </section>
 
+    <!-- The kit's dock, under every section. controls.js runs it. -->
+    <div id="controls" role="region" aria-label="Player Controls" hidden>
+        <div class="player-seek">
+            <span id="time-now">0:00</span>
+            <input id="position" type="range" min="0" max="0" step="any" value="0" aria-label="Position" disabled>
+            <span id="time-left">-0:00</span>
+        </div>
+        <div class="player-row">
+            <div class="player-what">
+                <div id="media-name"></div>
+                <div id="media-about"></div>
+            </div>
+            <div class="player-buttons">
+                <button id="previous" type="button" class="player-button" title="Previous" aria-label="Previous"><span class="material-icons-round" aria-hidden="true">skip_previous</span></button>
+                <button id="play" type="button" class="player-button player-play" title="Play" aria-label="Play"><span class="material-icons-round" aria-hidden="true">play_arrow</span></button>
+                <button id="next" type="button" class="player-button" title="Next" aria-label="Next"><span class="material-icons-round" aria-hidden="true">skip_next</span></button>
+                <button id="repeat" type="button" class="player-button" aria-pressed="false" title="Repeat" aria-label="Repeat"><span class="material-icons-round" aria-hidden="true">repeat</span></button>
+            </div>
+            <div class="player-buttons player-end">
+                <button id="mute" type="button" class="player-button" title="Mute" aria-label="Mute"><span class="material-icons-round" aria-hidden="true">volume_up</span></button>
+                <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
+                <button id="full-screen" type="button" class="player-button" title="Full screen" aria-label="Full screen"><span class="material-icons-round" aria-hidden="true">fullscreen</span></button>
+            </div>
+        </div>
+    </div>
+
     <script src="../node_modules/@diamonddigitaldev/electron-kit/page/kit.js"></script>
+    <script src="controls.js"></script>
+    <script src="hiding.js"></script>
     <script src="renderer.js"></script>
 </body>
 </html>

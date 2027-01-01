@@ -17,7 +17,7 @@ test("the accent meets WCAG 2.2 AA in both themes", () => {
 });
 
 test("every menu shortcut has a modifier or is a function key", () => {
-    assertNoBareAccelerators(menuItems({ openFile: () => {} }));
+    assertNoBareAccelerators(menuItems({ openFile: () => {}, fullScreen: () => {} }));
 });
 
 test("the settings folder keeps 1.x's name", () => {

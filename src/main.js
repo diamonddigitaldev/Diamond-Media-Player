@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { app, dialog } = require("electron");
+const { app, dialog, shell } = require("electron");
 const { APP_NAME, IPC, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, SETTINGS_DEFAULTS, SETTINGS_CHECKS } = require("./constants");
 const { menuItems } = require("./menu");
 const { filesNamed, createOpener } = require("./core/opening");
@@ -22,7 +22,7 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
         // 1.x's own keys are left in the file, for anyone who goes back to it.
         migrate: (settings, from, old) => (from < 1 ? { ...keepOldSettings(old), ...settings } : settings),
     },
-    menu: { items: menuItems({ openFile: browse }) },
+    menu: { items: menuItems({ openFile: browse, fullScreen: toggleFullScreen }) },
     credits: {
         lines: [
             ["Created and maintained by ", { text: "Diamond Digital Development", href: "https://diamonddigital.dev" }, "."],
@@ -56,6 +56,12 @@ async function browse() {
     }
 }
 
+/** Fill the screen, or leave it. The kit's frame follows the window. */
+function toggleFullScreen() {
+    const win = kit.windows.main();
+    win?.setFullScreen(!win.isFullScreen());
+}
+
 // A second launch has handed its command line to the first and is quitting. It
 // must never reach the settings, which the first may be saving.
 if (kit.primary) {
@@ -71,6 +77,10 @@ if (kit.primary) {
 
     kit.ipc.handle(IPC.MEDIA_TAKE_WAITING, () => opener.take());
     kit.ipc.handle(IPC.MEDIA_BROWSE, browse);
+    kit.ipc.handle(IPC.MEDIA_STEP, (_event, by) => opener.step(by === -1 ? -1 : 1));
+    kit.ipc.handle(IPC.MEDIA_SHOW_IN_FOLDER, () => {
+        if (opener.current()) shell.showItemInFolder(opener.current());
+    });
     kit.ipc.handle(IPC.MEDIA_OPEN_DROPPED, (_event, files) => opener.open(files.filter((file) => path.isAbsolute(file)), ""));
 }
 
@@ -80,6 +90,7 @@ kit.ready.then(() => {
         size: { width: 1160, height: 760 },
         min: { width: 880, height: 600 },
         title: APP_NAME,
+        fullScreen: true,
         icon: path.join(__dirname, "assets", "diamondmediaplayer"),
         webPreferences: { preload: path.join(__dirname, "preload.js") },
     });
