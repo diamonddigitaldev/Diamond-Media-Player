@@ -7,7 +7,8 @@ const fs = require("fs/promises");
 const path = require("path");
 const { fileURLToPath, pathToFileURL } = require("url");
 
-const { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } = require("../constants");
+const { KIND_NAMES } = require("../constants");
+const { isMedia, namesIn, around } = require("./folder");
 
 const ON_WINDOWS = process.platform === "win32";
 
@@ -45,23 +46,27 @@ function fullPath(named, cwd, windows = ON_WINDOWS) {
 }
 
 /**
- * A file's path with its name as it is on disk. Windows opens SONG.mp3 for
- * song.mp3, but the folder's list has only the real name.
- * @param {string} file
+ * A file's name as it is on disk. Windows opens SONG.mp3 for song.mp3, but the
+ * folder's list has only the real name.
+ * @param {string} base
+ * @param {string[]} names - The names in its folder.
  */
-async function withRealName(file) {
-    const { dir, base } = path.parse(file);
-    const names = await fs.readdir(dir).catch(() => []);
-    if (names.includes(base)) return file;
-    const real = names.find((name) => name.toLowerCase() === base.toLowerCase());
-    return real === undefined ? file : path.join(dir, real);
+function realName(base, names) {
+    if (names.includes(base)) return base;
+    return names.find((name) => name.toLowerCase() === base.toLowerCase()) ?? base;
+}
+
+/** What kind of file it is, from its name: "MP3". */
+function kindOf(name) {
+    const extension = path.extname(name).slice(1);
+    return KIND_NAMES[extension.toLowerCase()] ?? extension.toUpperCase();
 }
 
 /**
- * What the page is told about one file.
+ * Find one file.
  * @param {string} named
  * @param {string} cwd
- * @returns {Promise<{ name: string, url: string } | { problem: string }>}
+ * @returns {Promise<{ file: string, page: object } | { problem: string }>} Its path, and what the page is told.
  */
 async function openOne(named, cwd) {
     const file = fullPath(named, cwd);
@@ -69,14 +74,18 @@ async function openOne(named, cwd) {
     const name = path.basename(file) || file;
     try {
         if ((await fs.stat(file)).isDirectory()) return { problem: `${name} is a folder. Open a file instead.` };
-        const real = await withRealName(file);
-        return { name: path.basename(real), url: pathToFileURL(real).href };
+        const { dir, base } = path.parse(file);
+        const names = await namesIn(dir);
+        const real = realName(base, names);
+        const { before, after } = around(names, real);
+        return {
+            file: path.join(dir, real),
+            page: { name: real, url: pathToFileURL(path.join(dir, real)).href, kind: kindOf(real), previous: before.length > 0, next: after.length > 0 },
+        };
     } catch (err) {
         return { problem: `Couldn't ${["ENOENT", "ENOTDIR"].includes(err.code) ? "find" : "open"} ${name}.` };
     }
 }
-
-const isMedia = (named) => [...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS].includes(path.extname(named).slice(1).toLowerCase());
 
 /**
  * The first of some files that can be opened, or else why the first can't. Songs
@@ -88,7 +97,7 @@ async function openFirst(named, cwd) {
     let problem = null;
     for (const one of [...named.filter(isMedia), ...named.filter((each) => !isMedia(each))]) {
         const opened = await openOne(one, cwd);
-        if (opened.url) return opened;
+        if (opened.file) return opened;
         problem ??= opened;
     }
     return problem;
@@ -103,29 +112,54 @@ async function openFirst(named, cwd) {
 function createOpener(send) {
     let started = 0;
     let newest = 0;
-    let file = null;
+    let current = null;
+    let waiting = null;
     let problems = [];
     let pageReady = false;
+    let steps = Promise.resolve();
+
+    async function open(named, cwd) {
+        if (named.length === 0) return;
+        const id = ++started;
+        const opened = await openFirst(named, cwd);
+        if (opened.file) {
+            if (id < newest) return;
+            newest = id;
+            current = opened.file;
+        }
+        if (pageReady) send(opened.page ?? opened);
+        else if (opened.file) waiting = opened.page;
+        else problems.push(opened);
+    }
+
+    async function step(by) {
+        if (current === null) return null;
+        const { dir, base } = path.parse(current);
+        // Read again each time, as files come and go.
+        const { before, after } = around(await namesIn(dir), base);
+        const wanted = by > 0 ? after : before;
+        if (wanted.length === 0) return { previous: before.length > 0, next: after.length > 0 };
+        await open(wanted.map((name) => path.join(dir, name)), "");
+        return null;
+    }
+
     return {
-        async open(named, cwd) {
-            if (named.length === 0) return;
-            const id = ++started;
-            const opened = await openFirst(named, cwd);
-            if (opened.url) {
-                if (id < newest) return;
-                newest = id;
-            }
-            if (pageReady) send(opened);
-            else if (opened.url) file = opened;
-            else problems.push(opened);
+        open,
+        /** The file last opened, or null. */
+        current: () => current,
+        /** Open the next song or video in the folder (1), or the one before (-1). Pressed quickly, each press counts. */
+        step(by) {
+            const done = steps.then(() => step(by));
+            steps = done.catch(() => {});
+            return done;
         },
         /** The page is ready: everything waiting for it, at most one of them a file. */
         take() {
             pageReady = true;
-            const waiting = file ? [file, ...problems] : problems;
-            file = null;
+            const all = waiting ? [waiting, ...problems] : problems;
+            waiting = null;
             problems = [];
-            return waiting;
+            return all;
         },
     };
 }
