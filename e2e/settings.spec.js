@@ -1,6 +1,7 @@
 "use strict";
 
 const fs = require("fs");
+const path = require("path");
 const { test, expect, expectPlaying } = require("./helpers/player");
 
 /** 1.2.6's settings file, each setting changed from its default. */
@@ -44,5 +45,7 @@ test("the app opens with its defaults when the settings file is damaged, and kee
     player.writeSettings("{\"volume\": 3");
     const page = await player.launch();
     expect(await settingsIn(page)).toMatchObject({ volume: 100, tempo: 100, loop: false });
-    expect(fs.readFileSync(player.settingsFile.replace("config.json", "config.damaged.json"), "utf8")).toBe("{\"volume\": 3");
+    const kept = fs.readdirSync(player.profile).filter((name) => name.startsWith("config.damaged-"));
+    expect(kept).toHaveLength(1);
+    expect(fs.readFileSync(path.join(player.profile, kept[0]), "utf8")).toBe("{\"volume\": 3");
 });
