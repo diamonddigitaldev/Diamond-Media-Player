@@ -61,6 +61,8 @@ What the app does, with the test that checks each one. A feature is added here i
 | Media keys | Windows shows the file's name, and its buttons work | `e2e/media-keys.spec.js`: Windows shows the file's name, and its buttons play, pause and go through the folder |
 | Media keys | Short files are there, and so is one that has ended or is muted | `e2e/media-keys.spec.js`: a short file that has ended or is muted stays in Windows' media controls |
 | Media keys | Songs opened one after another are all there | `e2e/media-keys.spec.js`: songs opened one after another are all in Windows' media controls |
+| Media keys | The player stays there from one song to the next, and when one ends | `e2e/media-keys.spec.js`: the player never leaves Windows' media controls between songs, or when one ends |
+| Media keys | Windows shows how far the song is, and can move it | `e2e/media-keys.spec.js`: Windows shows how far the song is, and can move it, playing or paused |
 | Full screen | F11 fills the screen with the picture, and the controls float 20 pixels inside its edges | `e2e/full-screen.spec.js`: F11 fills the screen with the picture, the controls float over it, and F11 goes back |
 | Full screen | Over a video, the controls hide when the mouse is still | `e2e/full-screen.spec.js`: over a video in full screen, the controls go when the mouse is still, and come back when it moves or the video pauses |
 | Full screen | The controls hide over a video that was slow to load | `e2e/full-screen.spec.js`: the controls hide over a video that was slow to load |
