@@ -88,10 +88,13 @@ function createControls(media, { step }) {
 
     /** Set while the position slider is held, when it leads and the file follows. */
     let seeking = false;
+    /** Set while the last move was to the end, as an MP3's length can turn out longer once it's there. */
+    let sentToEnd = false;
 
     /** Go to a time. Does nothing in a file that isn't loaded or can't be played. */
     function seekTo(seconds) {
         if (media.readyState === 0) return;
+        sentToEnd = seconds >= media.duration;
         media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(media.duration, seconds) : seconds);
         showTime();
     }
@@ -132,10 +135,14 @@ function createControls(media, { step }) {
      * On a slow computer "ended" can come after the move, and until the move is done it still counts as ended.
      */
     function settle() {
-        if (media.seeking) return;
+        // One with nothing in it is always at its end.
+        if (media.seeking || media.duration === 0) return;
         // Not "ended", which a paused file never is.
-        if (media.currentTime >= media.duration) {
-            if (!seeking) rewind();
+        if (sentToEnd || media.currentTime >= media.duration) {
+            if (seeking) return;
+            sentToEnd = false;
+            // On Repeat, Chromium plays it again by itself.
+            if (!media.loop || media.paused) rewind();
         } else if (resume) {
             resume = false;
             play();
@@ -245,6 +252,12 @@ function createControls(media, { step }) {
             if (!event.repeat) togglePlay();
             return;
         }
+        // Held down on the slider, these would go back to the end each time.
+        if (target === position && ["End", "PageUp"].includes(event.code)) {
+            if (!event.repeat) endedOnKey = false;
+            else if (endedOnKey) event.preventDefault();
+            return;
+        }
         const by = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }[event.code];
         if (!by || target === volumeSlider) return;
         const onPosition = target === position;
@@ -278,6 +291,7 @@ function createControls(media, { step }) {
             rewinding = false;
             seeking = false;
             resume = false;
+            sentToEnd = false;
             ready = true;
             bar.hidden = false;
             $("media-name").textContent = name;

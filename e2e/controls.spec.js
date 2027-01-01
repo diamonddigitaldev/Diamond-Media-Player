@@ -240,6 +240,64 @@ test("a paused file dragged to the end and back stays paused", async ({ player }
     await expect.poll(() => paused(page)).toBe(true);
 });
 
+test("a paused song let go at its end goes to its start the first time", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await page.keyboard.press("Space");
+    await expect.poll(() => paused(page)).toBe(true);
+    await hold(page, 1);
+    await expect.poll(() => time(page)).toBeGreaterThan(59);
+    await letGo(page);
+    await expect.poll(() => time(page)).toBeLessThan(0.2);
+    await expect.poll(() => paused(page)).toBe(true);
+});
+
+test("on Repeat, a file moved to its end plays on from its start", async ({ player }) => {
+    player.writeSettings({ settings: { repeat: "one" }, settingsSchema: 1 });
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    // The first move to an MP3's end corrects its length, so the later ones differ.
+    for (let move = 0; move < 6; move++) {
+        await hold(page, 0.5);
+        await letGo(page);
+        await expect.poll(() => time(page)).toBeGreaterThan(29);
+        await hold(page, 1);
+        await letGo(page);
+        await expect.poll(() => time(page)).toBeLessThan(10);
+        await page.waitForTimeout(150);
+        expect(await paused(page)).toBe(false);
+    }
+});
+
+test("End held on the position slider goes to the end and stops at the start", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await inMedia(page, (media) => {
+        window.toStart = 0;
+        media.addEventListener("seeking", () => { if (media.currentTime < 1) window.toStart++; });
+    });
+    await page.locator("#position").focus();
+    for (let press = 0; press < 10; press++) {
+        await page.keyboard.down("End");
+        await page.waitForTimeout(100);
+    }
+    await page.keyboard.up("End");
+    await expect.poll(() => time(page)).toBeLessThan(0.2);
+    expect(await page.evaluate(() => window.toStart)).toBe(1);
+});
+
+test("a file with nothing in it doesn't play over and over", async ({ player }) => {
+    const page = await player.launch();
+    await inMedia(page, (media) => {
+        window.plays = 0;
+        media.addEventListener("play", () => { window.plays++; });
+    });
+    await player.launchAgain([player.addFile("nothing.wav", "nothing.wav")]);
+    await expect.poll(() => page.evaluate(() => window.plays)).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.plays)).toBeLessThan(3);
+});
+
 test("the right arrow held past the end stops at the file's start", async ({ player }) => {
     const page = await player.launch([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");

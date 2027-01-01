@@ -19,6 +19,7 @@ function makeMedia() {
     make("video.mp4", ...PICTURE, ...TONE, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac");
     make("short.mp3", "-f", "lavfi", "-i", "sine=440:d=1.5");
     make("short.mp4", "-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=1.5", "-f", "lavfi", "-i", "sine=440:d=1.5", "-pix_fmt", "yuv420p");
+    make("nothing.wav", "-f", "lavfi", "-i", "sine=440:d=1", "-frames:a", "0");
     fs.writeFileSync(path.join(MEDIA, "damaged.mp3"), "This isn't a song.");
 }
 

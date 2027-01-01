@@ -21,6 +21,8 @@ if (process.env.DMP_TEST_APP_ID) {
 app.on("browser-window-created", (_event, win) => {
     win.show = () => win.showInactive();
     win.focus = () => {};
+    // The computer's own mouse would show and hide the controls. The tests' clicks don't come from it.
+    win.setIgnoreMouseEvents(true);
 });
 
 const Module = require("module");
