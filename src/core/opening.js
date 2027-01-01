@@ -117,34 +117,57 @@ function createOpener(send) {
     let waiting = null;
     let problems = [];
     let pageReady = false;
+    /** Files opened by choice, not by a step. A step belongs to the one that was open when it was asked for. */
+    let chosen = 0;
+    /** The openings by choice under way. */
+    const opening = new Set();
     let steps = Promise.resolve();
+    let looking = null;
 
-    async function open(named, cwd) {
-        if (named.length === 0) return;
+    async function openNow(named, cwd, byChoice) {
         const id = ++started;
         const opened = await openFirst(named, cwd);
         if (opened.file) {
             if (id < newest) return;
             newest = id;
             current = opened.file;
+            if (byChoice) {
+                chosen++;
+                // The steps asked for before this drop out by themselves. One asked for now doesn't wait for them.
+                steps = Promise.resolve();
+            }
         }
         if (pageReady) send(opened.page ?? opened);
         else if (opened.file) waiting = opened.page;
         else problems.push(opened);
     }
 
-    async function step(by) {
-        if (current === null) return null;
-        const { dir, base } = path.parse(current);
-        const at = started;
-        // Read again each time, as files come and go. One that can't be read now may be back later, so nothing changes.
+    async function open(named, cwd) {
+        if (named.length === 0) return;
+        const done = openNow(named, cwd, true);
+        opening.add(done);
+        await done.finally(() => opening.delete(done));
+    }
+
+    /** What's each side of the current file, read again each time as files come and go. Null if another has replaced it, or the folder can't be read now. */
+    async function sides() {
+        const file = current;
+        if (file === null) return null;
+        const { dir, base } = path.parse(file);
         const names = await namesIn(dir).catch(() => null);
-        // Another file was opened meanwhile, and wins.
-        if (names === null || started !== at) return null;
-        const { before, after } = around(names, base);
-        const wanted = by > 0 ? after : by < 0 ? before : [];
-        if (wanted.length === 0) return { previous: before.length > 0, next: after.length > 0 };
-        await open(wanted.map((name) => path.join(dir, name)), "");
+        return names && file === current ? { dir, ...around(names, base) } : null;
+    }
+
+    const neighbours = ({ before, after }) => ({ previous: before.length > 0, next: after.length > 0 });
+
+    async function stepFrom(asked, by) {
+        const found = await sides();
+        // One being opened by choice wins, if there turns out to be a file.
+        while (opening.size > 0) await Promise.allSettled(opening);
+        if (!found || chosen !== asked) return null;
+        const wanted = by > 0 ? found.after : found.before;
+        if (wanted.length === 0) return neighbours(found);
+        await openNow(wanted.map((name) => path.join(found.dir, name)), "", false);
         return null;
     }
 
@@ -152,11 +175,20 @@ function createOpener(send) {
         open,
         /** The file last opened, or null. */
         current: () => current,
-        /** Open the next song or video in the folder (1), or the one before (-1). Pressed quickly, each press counts. 0 only looks for them. */
+        /**
+         * Open the next song or video in the folder (1), or the one before (-1). Pressed quickly, each press counts.
+         * @returns {Promise<{ previous: boolean, next: boolean } | null>} Whether there's one each way, if there was none to open.
+         */
         step(by) {
-            const done = steps.then(() => step(by));
+            const asked = chosen;
+            const done = steps.then(() => stepFrom(asked, by));
             steps = done.catch(() => {});
             return done;
+        },
+        /** Whether there's a file each way now, or null if that isn't known. Never holds up a step. */
+        look() {
+            looking ??= sides().then((found) => found && neighbours(found)).finally(() => { looking = null; });
+            return looking;
         },
         /** The page is ready: everything waiting for it, at most one of them a file. */
         take() {

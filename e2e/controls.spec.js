@@ -206,6 +206,24 @@ test("the position slider can be dragged to the end and back, and a file let go 
     await expect.poll(() => time(page)).toBeLessThan(0.2);
 });
 
+test("a paused file dragged to the end and back stays paused", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    await page.keyboard.press("Space");
+    await expect.poll(() => paused(page)).toBe(true);
+    const { x, y, width, height } = await page.locator("#position").boundingBox();
+    await page.mouse.move(x + width / 4, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width + 20, y + height / 2);
+    await expect.poll(() => time(page)).toBeGreaterThan(59);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await expect.poll(() => time(page)).toBeLessThan(32);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    expect(await paused(page)).toBe(true);
+    expect(await time(page)).toBeGreaterThan(28);
+});
+
 test("the right arrow held past the end stops at the file's start", async ({ player }) => {
     const page = await player.launch([player.addFile("song.mp3")]);
     await expectPlaying(page, "song.mp3");

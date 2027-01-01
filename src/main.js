@@ -77,7 +77,7 @@ if (kit.primary) {
 
     kit.ipc.handle(IPC.MEDIA_TAKE_WAITING, () => opener.take());
     kit.ipc.handle(IPC.MEDIA_BROWSE, browse);
-    kit.ipc.handle(IPC.MEDIA_STEP, (_event, by) => opener.step(Math.sign(by) || 0));
+    kit.ipc.handle(IPC.MEDIA_STEP, (_event, by) => (by === 0 ? opener.look() : opener.step(by === -1 ? -1 : 1)));
     kit.ipc.handle(IPC.MEDIA_SHOW_IN_FOLDER, () => {
         if (opener.current()) shell.showItemInFolder(opener.current());
     });

@@ -35,6 +35,8 @@ function createControls(media, { step }) {
     let rewinding = false;
     /** Set when a file ends, until a key is pressed afresh: a right arrow held down doesn't go on from the start. */
     let endedOnKey = false;
+    /** Set when the position slider is held at the end of a file that was playing. */
+    let resume = false;
 
     function play() {
         // Refused when another file replaces this one, or it can't be played, which the error event says.
@@ -63,6 +65,7 @@ function createControls(media, { step }) {
     // no longer replay it or move on. One that's paused stays, so it's played from its start, unheard, and
     // paused at once.
     async function rewind() {
+        resume = false;
         const file = media.currentSrc;
         rewinding = true;
         media.volume = 0;
@@ -76,8 +79,9 @@ function createControls(media, { step }) {
     }
     media.addEventListener("ended", () => {
         endedOnKey = true;
-        // The slider may still be moved back.
-        if (!seeking) rewind();
+        // The slider may still be moved back. A file that was paused has no "ended", so it stays paused.
+        if (seeking) resume = true;
+        else rewind();
     });
 
     // -- Moving through the file --------------------------------------------------------
@@ -106,19 +110,27 @@ function createControls(media, { step }) {
     }
     for (const event of ["timeupdate", "durationchange", "seeked", "emptied"]) media.addEventListener(event, showTime);
 
-    position.addEventListener("pointerdown", () => { seeking = true; });
+    position.addEventListener("pointerdown", ({ button }) => {
+        if (button !== 0) return;
+        seeking = true;
+    });
     for (const event of ["pointerup", "pointercancel"]) {
-        position.addEventListener(event, () => {
+        document.addEventListener(event, () => {
+            if (!seeking) return;
             seeking = false;
-            if (media.ended) rewind();
+            if (media.ended && !media.seeking) rewind();
             showTime();
         });
     }
-    position.addEventListener("input", () => {
-        // Reaching the end paused it. Moved back from there, it carries on.
-        const atEnd = media.ended;
-        seekTo(position.valueAsNumber);
-        if (atEnd && !media.ended) play();
+    position.addEventListener("input", () => seekTo(position.valueAsNumber));
+    // Reaching the end paused it. Moved back from there, it carries on. It counts as ended until it has
+    // moved, and would play from its start.
+    media.addEventListener("seeked", () => {
+        if (!resume) return;
+        if (!media.ended) {
+            resume = false;
+            play();
+        } else if (!seeking) rewind();
     });
 
     // -- Volume --------------------------------------------------------------------------
@@ -243,6 +255,7 @@ function createControls(media, { step }) {
         load({ name, url, kind, previous, next }) {
             rewinding = false;
             seeking = false;
+            resume = false;
             ready = true;
             bar.hidden = false;
             $("media-name").textContent = name;

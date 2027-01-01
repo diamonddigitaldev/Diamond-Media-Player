@@ -150,11 +150,26 @@ test("Next never replaces a file opened after it was pressed", async (t) => {
     const opener = createOpener(() => {});
     opener.take();
     await opener.open(["1.mp3"], folder);
-    const pressed = opener.step(1);
-    // The step has started, and is reading the folder.
-    await Promise.resolve();
-    await Promise.all([pressed, opener.open(["other.mp3"], other)]);
+    // Two presses, the second still waiting for the first.
+    await Promise.all([opener.step(1), opener.step(1), Promise.resolve().then(() => opener.open(["other.mp3"], other))]);
     assert.equal(path.basename(opener.current()), "other.mp3");
+
+    // Pressed while the other is still being opened.
+    await opener.open(["1.mp3"], folder);
+    const opening = opener.open(["other.mp3"], other);
+    const [answer] = await Promise.all([opener.step(1), opening]);
+    assert.equal(answer, null);
+    assert.equal(path.basename(opener.current()), "other.mp3");
+});
+
+test("a file that can't be opened doesn't cost Next its turn", async (t) => {
+    const folder = folderWith(t, "1.mp3", "2.mp3");
+    const sent = [];
+    const opener = createOpener((opened) => sent.push(opened.name ?? opened.problem));
+    opener.take();
+    await opener.open(["1.mp3"], folder);
+    await Promise.all([opener.step(1), Promise.resolve().then(() => opener.open(["gone.mp3"], folder))]);
+    assert.deepEqual(sent, ["1.mp3", "Couldn't find gone.mp3.", "2.mp3"]);
 });
 
 test("a folder that can't be read for a moment leaves Next and Previous as they were", async (t) => {
@@ -165,7 +180,7 @@ test("a folder that can't be read for a moment leaves Next and Previous as they 
     fs.renameSync(folder, `${folder}-away`);
     assert.equal(await opener.step(1), null);
     fs.renameSync(`${folder}-away`, folder);
-    assert.deepEqual(await opener.step(0), { previous: false, next: true });
+    assert.deepEqual(await opener.look(), { previous: false, next: true });
     assert.equal(path.basename(opener.current()), "1.mp3");
     await opener.step(1);
     assert.equal(path.basename(opener.current()), "2.mp3");
