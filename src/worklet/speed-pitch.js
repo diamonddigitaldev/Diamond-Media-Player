@@ -16,6 +16,8 @@ const StretchProcessor = globalThis.StretchProcessor;
  */
 const JUMP = 0.3;
 const MOST_GAPS = 2;
+/** Nothing that starts this long after a jump is the jump's, however silent it has been since. */
+const LONGEST_WAIT = 3;
 /** A shorter silence, such as one sample of a tone, isn't counted as one. */
 const SHORT = 0.001;
 /** The last sound is held for this long at most, then it fades out. In seconds, as are the rest. */
@@ -76,6 +78,8 @@ class SpeedPitchProcessor extends StretchProcessor {
         /** Samples left in which silence that starts is a jump's, and how many it has had. */
         this.jumping = 0;
         this.gaps = 0;
+        /** Samples left until the silence since the jump is the file's own. */
+        this.waiting = 0;
         /** Whether the last block ended in a jump's silence. */
         this.inGap = false;
         /** How far into the held sound it is, how many samples of it there are, and how loud it is (0 to 1). */
@@ -157,36 +161,41 @@ class SpeedPitchProcessor extends StretchProcessor {
     bridge(samples, inGap) {
         if (inGap) {
             if (this.gap++ === 0) this.hold();
-            this.filling = this.gap > HOLD * sampleRate ? towards(this.filling, 0, 1 / (FADE_OUT * sampleRate)) : towards(this.filling, 1, 1 / (BLEND_NEW * sampleRate));
+            this.filling = this.holding === 0 || this.gap > HOLD * sampleRate ? towards(this.filling, 0, 1 / (FADE_OUT * sampleRate)) : towards(this.filling, 1, 1 / (BLEND_NEW * sampleRate));
         } else {
             if (this.gap > SHORT * sampleRate) this.since = 0;
             // Once it has faded out, it doesn't come back.
             if (this.gap > 0 && this.filling === 0) this.holding = 0;
+            // It can end before the held sound is all there.
+            if (this.gap > 0 && this.filling > 0 && this.filling < 1) this.stepping = 1;
             this.gap = 0;
             this.since++;
             this.filling = towards(this.filling, 0, 1 / (BLEND_NEW * sampleRate));
         }
         if (this.filling === 0 && this.stepping === 0) return;
-        const turn = this.held++ % (this.holding * 2);
+        const turn = this.holding > 0 ? this.held++ % (this.holding * 2) : 0;
         const i = turn < this.holding ? turn : this.holding * 2 - 1 - turn;
         for (let c = 0; c < samples.length; c++) {
-            samples[c] += (this.last[c][i] - samples[c]) * this.filling;
+            if (this.filling > 0) samples[c] += (this.last[c][i] - samples[c]) * this.filling;
             if (this.stepping === 1) this.step[c] = this.ago(c, 1) - samples[c];
             samples[c] += this.step[c] * this.stepping;
         }
         this.stepping = towards(this.stepping, 0, 1 / (SMOOTH * sampleRate));
     }
 
-    /** Take the last sound, to hold it. If too little has come since the last silence, the sound held then goes on. */
+    /**
+     * Take the last sound, to hold it. If too little has come since the last silence, the sound held then
+     * goes on. If that has faded out, nothing is held.
+     */
     hold() {
         const good = this.since - FAINT * sampleRate;
-        if (this.holding > 0 && good < FAINT * sampleRate) {
+        if (good < FAINT * sampleRate) {
             this.stepping = 1;
             return;
         }
         this.held = 0;
         this.filling = 1;
-        this.holding = Math.round(Math.min(this.last[0].length, Math.max(good, FAINT * sampleRate)));
+        this.holding = Math.round(Math.min(this.last[0].length, good));
         this.last.forEach((last, c) => {
             for (let i = 0; i < this.holding; i++) last[i] = this.ago(c, i + 1);
         });
@@ -204,6 +213,7 @@ class SpeedPitchProcessor extends StretchProcessor {
             // With nothing heard yet, there's nothing to hold.
             this.jumping = this.heard ? JUMP * sampleRate : 0;
             this.gaps = 0;
+            this.waiting = LONGEST_WAIT * sampleRate;
         }
         if (ends !== this.ends) {
             this.ends = ends;
@@ -217,7 +227,9 @@ class SpeedPitchProcessor extends StretchProcessor {
         const sounds = gap === null || gap[0] > 0 || gap[1] < size;
         if (this.inGap && sounds && this.gap > SHORT * sampleRate) this.gaps++;
         this.inGap = gap !== null && gap[1] === size;
-        if (sounds) this.jumping -= size;
+        this.waiting -= size;
+        if (this.waiting <= 0) this.jumping = 0;
+        else if (sounds) this.jumping -= size;
         const into = this.buffersIn.map((pointer) => this.view(pointer, size));
         const plain = into.map(() => new Float32Array(size));
         // One for all of them, as this runs 48,000 times a second.

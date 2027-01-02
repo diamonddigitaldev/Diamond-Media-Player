@@ -260,3 +260,40 @@ test("a jump straight after another goes on with the sound held, not the faint s
         assert.ok(biggestStep(heard) < 0.1, `${bit}: ${biggestStep(heard)}`);
     }
 });
+
+test("a rest after a jump into a long silence is the file's own", async () => {
+    const { send, now } = await start();
+    send(0.5, tone(440));
+    now.jumps++;
+    send(5, null);
+    send(0.06, tone(440));
+    const heard = send(0.5, null);
+    assert.ok(heard.slice(4800).every((v) => v === 0), "nothing is held");
+});
+
+test("once the held sound has faded, the faint start of an MP3 isn't held either", async () => {
+    const { send, now } = await start();
+    send(0.5, tone(440));
+    now.jumps++;
+    send(0.7, null);
+    let n = 0;
+    send(0.01, () => tone(440)(n) * (n++ / 960) ** 2 || 1e-9);
+    const heard = send(0.2, null);
+    assert.ok(Math.max(...levels(heard.slice(4800 + 480))) < 1e-4, `${Math.max(...levels(heard.slice(4800 + 480)))}`);
+    assert.ok(biggestStep(heard) < 0.05, `${biggestStep(heard)}`);
+});
+
+test("a short silence in a fast drag ends without a pop", async () => {
+    for (const silence of [1, 2, 4, 6, 8]) {
+        const { send, now } = await start();
+        send(0.5, tone(440));
+        now.jumps++;
+        const heard = [...send(0.07, null), ...send(0.03, tone(440))];
+        now.jumps++;
+        heard.push(...send(silence * BLOCK / RATE, null));
+        // The new place starts loud at once, as a WAV can.
+        let n = 0;
+        heard.push(...send(0.2, () => 0.5 * Math.cos(2 * Math.PI * 440 * n++ / RATE)));
+        assert.ok(biggestStep(heard) < 0.1, `${silence} blocks: ${biggestStep(heard)}`);
+    }
+});
