@@ -188,16 +188,30 @@ test("the last of the old sound, which Chromium sends after a reset, isn't heard
 });
 
 test("silence that's the file's own is left alone soon after a start, and a moment after a jump", async () => {
-    const { send, now } = await start();
-    // A click every tenth of a second.
-    const click = (n) => (n % 4800 < 200 ? 0.5 : 0);
-    now.jumps++;
-    const first = send(1, click);
-    first.slice(4800).forEach((v, i) => assert.ok(Math.abs(v - click(i)) < 1e-6, `sample ${i}`));
-    now.jumps++;
-    send(0.5, click);
-    const at = Math.round(1 * RATE / BLOCK) * BLOCK + Math.round(0.5 * RATE / BLOCK) * BLOCK;
-    send(0.5, click).forEach((v, i) => assert.ok(Math.abs(v - click(at + i - 4800)) < 1e-6, `later, sample ${i}`));
+    // A click every tenth of a second, long ones and ones that start and end within a block.
+    for (const [length, offset] of [[200, 0], [50, 70], [50, 30]]) {
+        const { send, now } = await start();
+        const click = (n) => ((n + 4800 - offset) % 4800 < length ? 0.5 : 0);
+        now.jumps++;
+        const first = send(1, click);
+        first.slice(4800).forEach((v, i) => assert.ok(Math.abs(v - click(i)) < 1e-6, `sample ${i}`));
+        now.jumps++;
+        send(0.5, click);
+        const at = Math.round(1 * RATE / BLOCK) * BLOCK + Math.round(0.5 * RATE / BLOCK) * BLOCK;
+        send(0.5, click).forEach((v, i) => assert.ok(Math.abs(v - click(at + i - 4800)) < 1e-6, `later, sample ${i}`));
+    }
+});
+
+test("both silences of a slow jump are filled", async () => {
+    for (const first of [0.15, 0.25, 0.3, 0.45, 2]) {
+        const { send, now } = await start();
+        send(0.5, tone(440));
+        now.jumps++;
+        send(0.02, tone(440));
+        send(first, null);
+        const heard = [...send(0.05, tone(660)), ...send(0.1, null), ...send(0.3, tone(660))].slice(5400);
+        assert.ok(Math.min(...levels(heard)) > 0.1, `${first}: ${Math.min(...levels(heard))}`);
+    }
 });
 
 test("the silence after a file's end isn't filled, however soon it comes", async () => {

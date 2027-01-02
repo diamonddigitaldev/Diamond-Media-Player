@@ -10,13 +10,20 @@ import "../../node_modules/signalsmith-stretch/SignalsmithStretch.js";
 
 const StretchProcessor = globalThis.StretchProcessor;
 
-/** How long after a jump its silence can start, in seconds. Later silence is the file's own. */
+/**
+ * How long after a jump its silence can start, in seconds, leaving out the silence itself, which a slow
+ * drive makes long. An MP3 can send a little sound between two silences. Later silence is the file's own.
+ */
 const JUMP = 0.3;
+const MOST_GAPS = 3;
+/** A shorter silence, such as one sample of a tone, isn't counted as one. */
+const SHORT = 0.001;
 /** The last sound is held for this long at most, then it fades out. In seconds, as are the rest. */
 const HOLD = 0.3;
 const FADE_OUT = 0.2;
-/** How much of the last sound is used to hold it. */
+/** How much of the last sound is used to hold it: what has come since the last silence, within these. */
 const HELD_FROM = 0.1;
+const HELD_LEAST = 0.02;
 /** After a reset, Chromium still has about 8 ms of the old sound to send. This much is left out. */
 const STALE = 0.01;
 /** It has sent all of it once it has been silent for this long. */
@@ -63,11 +70,16 @@ class SpeedPitchProcessor extends StretchProcessor {
         /** Samples still to leave out. */
         this.stale = this.heard && this.silence < DRAINED * sampleRate ? Math.round(STALE * sampleRate) : 0;
         this.heard = false;
-        /** Samples left in which silence that starts is a jump's. */
+        /** Samples left in which silence that starts is a jump's, and how many it has had. */
         this.jumping = 0;
+        this.gaps = 0;
+        /** Whether the last block ended in a jump's silence. */
+        this.inGap = false;
         /** How many samples the last sound has been held for, and how loud it still is (1 to 0). */
         this.filled = 0;
         this.filling = 0;
+        /** How many samples have come in since the last one. */
+        this.since = 0;
         /** How much of the output is the stretched sound (1), and how much is the plain one (0). */
         this.stretched = 0;
         /** Above 0 when the two move together, so a blend of them doesn't cancel out. */
@@ -117,12 +129,13 @@ class SpeedPitchProcessor extends StretchProcessor {
 
     /** Where in the block a jump's silence starts and ends, or null for none. */
     gapIn(input, size) {
-        if (!this.heard || (this.jumping <= 0 && !this.inGap)) return null;
+        if (!this.heard) return null;
         const silent = (i) => input.every((channel) => channel[i] === 0);
         let end = 0;
-        // Silence at the start of a block only goes on from silence at the end of the last one.
-        if (this.filled > 0) while (end < size && silent(end)) end++;
+        // Silence at the start of a block only goes on from silence at the end of the last one, for as long as it takes.
+        if (this.inGap) while (end < size && silent(end)) end++;
         if (end === size) return [0, size];
+        if (this.jumping <= 0 || this.gaps >= MOST_GAPS) return end > 0 ? [0, end] : null;
         let start = size;
         while (start > 0 && silent(start - 1)) start--;
         return start < size ? [start, size] : [0, end];
@@ -134,17 +147,20 @@ class SpeedPitchProcessor extends StretchProcessor {
      * backwards and forwards so that it joins with no step, and blends into the new one.
      */
     bridge(samples, inGap) {
+        if (!inGap) this.since++;
         if (!inGap && this.filling === 0) {
             this.filled = 0;
             return;
         }
-        const length = this.last[0].length;
         if (this.filled === 0) {
             this.filling = 1;
+            this.holding = Math.min(this.last[0].length, Math.max(this.since, Math.round(HELD_LEAST * sampleRate)));
+            this.since = 0;
             this.last.forEach((last, c) => {
-                for (let i = 0; i < length; i++) last[i] = this.ago(c, i + 1);
+                for (let i = 0; i < this.holding; i++) last[i] = this.ago(c, i + 1);
             });
         }
+        const length = this.holding;
         const turn = this.filled++ % (length * 2);
         const i = turn < length ? turn : length * 2 - 1 - turn;
         for (let c = 0; c < samples.length; c++) samples[c] += (this.last[c][i] - samples[c]) * this.filling;
@@ -163,6 +179,7 @@ class SpeedPitchProcessor extends StretchProcessor {
             this.jumps = jumps;
             // With nothing heard yet, there's nothing to hold.
             this.jumping = this.heard ? JUMP * sampleRate : 0;
+            this.gaps = 0;
         }
         if (ends !== this.ends) {
             this.ends = ends;
@@ -172,9 +189,11 @@ class SpeedPitchProcessor extends StretchProcessor {
 
         const size = output[0].length;
         const gap = this.gapIn(input, size);
-        /** Whether this block ends in a jump's silence, which goes on for as long as it takes. */
+        // Whether there's any sound of the file's in this block.
+        const sounds = gap === null || gap[0] > 0 || gap[1] < size;
+        if (this.inGap && sounds && this.filled > SHORT * sampleRate) this.gaps++;
         this.inGap = gap !== null && gap[1] === size;
-        this.jumping -= size;
+        if (sounds) this.jumping -= size;
         const into = this.buffersIn.map((pointer) => this.view(pointer, size));
         const plain = into.map(() => new Float32Array(size));
         // One for all of them, as this runs 48,000 times a second.
