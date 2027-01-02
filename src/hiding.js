@@ -9,9 +9,10 @@ const IDLE_MS = 2000;
 const MOVED_PX = 10;
 
 /**
- * @param {{ media: HTMLVideoElement, picture: HTMLElement, bar: HTMLElement, button: HTMLButtonElement, isVideo: () => boolean }} parts
+ * @param {{ media: HTMLVideoElement, picture: HTMLElement, bar: HTMLElement, button: HTMLButtonElement, isVideo: () => boolean, inUse: () => boolean }} parts -
+ *   inUse: whether a panel of the controls is open, which keeps them.
  */
-function createHiding({ media, picture, bar, button, isVideo }) {
+function createHiding({ media, picture, bar, button, isVideo, inUse }) {
     let shell = null;
     let timer = null;
     let mouseAt = null;
@@ -21,7 +22,7 @@ function createHiding({ media, picture, bar, button, isVideo }) {
     let held = false;
 
     const isAway = () => bar.classList.contains("slid-away");
-    const canHide = () => shell?.fullScreen === true && isVideo() && !picture.closest(".kit-view-hidden, [hidden]");
+    const canHide = () => shell?.fullScreen === true && isVideo() && !inUse() && !picture.closest(".kit-view-hidden, [hidden]");
 
     function show() {
         clearTimeout(timer);

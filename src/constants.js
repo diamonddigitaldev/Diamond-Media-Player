@@ -33,7 +33,8 @@ const SETTINGS_DEFAULTS = {
     volume: 100,
     tempo: 100,
     pitch: 0,
-    linked: true,
+    // 1.x's was true. Anyone who changed it there keeps what they chose.
+    linked: false,
     // A name, not on or off, so there can be more modes.
     repeat: "off",
     visualiserFftSize: 1024,

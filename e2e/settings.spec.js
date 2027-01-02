@@ -13,7 +13,8 @@ const { loop, ...SAME } = OLD;
 const CARRIED = { ...SAME, volume: 35, visualiserFftSize: 4096, repeat: "one" };
 
 const settingsIn = (page) => page.evaluate(() => window.kitAPI.getSettings());
-const volumeIn = (page) => page.locator("#media").evaluate((media) => Math.round(media.volume * 100));
+/* global sound */
+const volumeIn = (page) => page.evaluate(() => Math.round(sound.volume.gain.value * 100));
 
 test("1.2.6's settings are there after the update, and are carried over once", async ({ player }) => {
     player.writeSettings(OLD);

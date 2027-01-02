@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- The page can load the app's own files and play files on this computer, and nothing else. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+    <!-- The page can load the app's own files and play files on this computer, and nothing else.
+         'wasm-unsafe-eval' lets it run WebAssembly, which the speed and pitch processor is. Script made from text stays blocked. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Diamond Media Player</title>
     <link rel="stylesheet" href="../node_modules/bootstrap/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="../node_modules/material-icons/iconfont/round.css">
@@ -66,6 +67,19 @@
                 <button id="repeat" type="button" class="player-button" title="Repeat: Off" aria-label="Repeat: Off"><span class="material-icons-round" aria-hidden="true">repeat</span></button>
             </div>
             <div class="player-buttons player-end">
+                <button id="speed" type="button" class="player-button" title="Speed and pitch" aria-label="Speed and pitch" aria-haspopup="dialog" aria-expanded="false" aria-controls="speed-panel"><span class="material-icons-round" aria-hidden="true">speed</span></button>
+                <div id="speed-panel" role="dialog" aria-labelledby="speed-title" hidden>
+                    <h2 id="speed-title">Speed and Pitch</h2>
+                    <div>
+                        <div class="speed-line"><span aria-hidden="true">Speed</span><input id="speed-number" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Speed"></div>
+                        <input id="speed-slider" type="range" min="50" max="150" step="1" value="100" aria-label="Speed">
+                    </div>
+                    <div>
+                        <div class="speed-line"><span aria-hidden="true">Pitch</span><input id="pitch-number" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Pitch"></div>
+                        <input id="pitch-slider" type="range" min="-12" max="12" step="0.1" value="0" aria-label="Pitch">
+                    </div>
+                    <button id="speed-reset" type="button" class="btn btn-sm btn-secondary" disabled>Reset</button>
+                </div>
                 <button id="mute" type="button" class="player-button" title="Mute" aria-label="Mute"><span class="material-icons-round" aria-hidden="true">volume_up</span></button>
                 <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
                 <button id="full-screen" type="button" class="player-button" title="Full screen" aria-label="Full screen"><span class="material-icons-round" aria-hidden="true">fullscreen</span></button>
@@ -74,7 +88,9 @@
     </div>
 
     <script src="../node_modules/@diamonddigitaldev/electron-kit/page/kit.js"></script>
+    <script src="sound.js"></script>
     <script src="controls.js"></script>
+    <script src="speed.js"></script>
     <script src="hiding.js"></script>
     <script src="renderer.js"></script>
 </body>
