@@ -20,7 +20,7 @@ test("1.2.6's settings are there after the update, and are carried over once", a
     player.writeSettings(OLD);
     let page = await player.launch();
     expect(await settingsIn(page)).toMatchObject(CARRIED);
-    expect(await volumeIn(page)).toBe(35);
+    await expect.poll(() => volumeIn(page)).toBe(35);
 
     // A change made since isn't undone by the old value, which is still in the file for 1.2.6.
     await page.locator("#volume").evaluate((slider) => {

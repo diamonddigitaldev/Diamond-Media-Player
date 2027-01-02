@@ -5,7 +5,7 @@
 const { test, expect, expectPlaying } = require("./helpers/player");
 const { record } = require("./helpers/sound");
 
-/* global sound */
+/* global sound, createSound */
 
 const inMedia = (page, read, arg) => page.locator("#media").evaluate(read, arg);
 
@@ -161,4 +161,45 @@ test("the last of a song is heard, and then nothing runs", async ({ player }) =>
     await expect.poll(() => page.evaluate(() => sound.context.state), { timeout: 10_000 }).toBe("suspended");
     const heard = await stop();
     expect(heard.length - heard.gap).toBeGreaterThan(1480);
+});
+
+test("a file moved to just before its end isn't held past it, or heard again on Play", async ({ player }) => {
+    const page = await play(player, "song.mp3");
+    const state = () => page.evaluate(() => sound.context.state);
+    let stop = await record(page);
+    await inMedia(page, (media) => { media.currentTime = media.duration - 0.25; });
+    await expect.poll(state).toBe("suspended");
+    // The rest before the move is as loud, so what counts is the silence at its end.
+    expect((await stop()).gap).toBeGreaterThan(120);
+
+    stop = await record(page);
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(400);
+    // The start of the file comes after the delay, with nothing before it.
+    expect((await stop()).start).toBeGreaterThan(90);
+});
+
+test("without the processor, files still play, and their speed still changes", async ({ player }) => {
+    const page = await player.launch([player.addFile("song.mp3")]);
+    await expectPlaying(page, "song.mp3");
+    const result = await page.evaluate(async () => {
+        AudioWorklet.prototype.addModule = () => Promise.reject(new Error("no"));
+        const other = document.createElement("video");
+        other.src = document.getElementById("media").src;
+        const made = createSound(other);
+        const canShift = await made.ready;
+        await other.play();
+        made.setSpeedAndPitch(150, 0);
+        const stays = other.preservesPitch;
+        made.setSpeedAndPitch(150, 7.02);
+        const follows = !other.preservesPitch;
+        const meter = new AnalyserNode(made.context);
+        made.volume.connect(meter);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const wave = new Float32Array(meter.fftSize);
+        meter.getFloatTimeDomainData(wave);
+        other.pause();
+        return { canShift, stays, follows, rate: other.playbackRate, heard: wave.some((v) => v !== 0) };
+    });
+    expect(result).toEqual({ canShift: false, stays: true, follows: true, rate: 1.5, heard: true });
 });

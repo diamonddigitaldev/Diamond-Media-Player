@@ -95,3 +95,7 @@ What the app does, with the test that checks each one. A feature is added here i
 | Speed and pitch | The panel closes with its button, Escape or a click elsewhere | `e2e/speed.spec.js`: the panel closes with its button, Escape or a click elsewhere, and not when a slider is let go outside it |
 | Speed and pitch | The panel works from the keyboard | `e2e/speed.spec.js`: the panel is used from the keyboard, and its arrow keys don't move the file |
 | Speed and pitch | In full screen, the controls stay while the panel is open | `e2e/speed.spec.js`: in full screen the controls stay while the panel is open, and Escape closes only the panel |
+| Sound | A file that ends soon after a move isn't held past its end | `e2e/sound.spec.js`: a file moved to just before its end isn't held past it, or heard again on Play |
+| Sound | Files still play if the processor can't load | `e2e/sound.spec.js`: without the processor, files still play, and their speed still changes |
+| Sound | A change of speed never gives a burst at the wrong pitch | `test/speed-pitch.test.js`: a change of speed is corrected as it's heard, not before |
+| Sound | Silence in a file is left alone | `test/speed-pitch.test.js`: silence that's the file's own is left alone soon after a start, and a moment after a jump |

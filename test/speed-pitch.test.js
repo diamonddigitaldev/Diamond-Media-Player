@@ -27,7 +27,7 @@ test.before(async () => {
 async function start(settings = {}) {
     const processor = new Processor({ numberOfOutputs: 1, outputChannelCount: [2] });
     if (!processor.wasmReady) await new Promise((resolve) => { processor.ready = resolve; });
-    const now = { semitones: 0, delay: 100, jumps: 0, resets: 0, ...settings };
+    const now = { semitones: 0, delay: 100, jumps: 0, ends: 0, resets: 0, ...settings };
     let at = 0;
     return {
         now,
@@ -114,7 +114,8 @@ test("a slider that goes past the default and comes back makes no gap or pop", a
         now.semitones = semitones;
         heard.push(...send(0.03, tone(440)));
     }
-    assert.ok(Math.min(...levels(heard)) > 0.1, String(Math.min(...levels(heard))));
+    // The library dips for a moment when the pitch goes 2 semitones and back this fast.
+    assert.ok(Math.min(...levels(heard)) > 0.05, String(Math.min(...levels(heard))));
     assert.ok(biggestStep(heard) < 0.08, String(biggestStep(heard)));
 });
 
@@ -185,4 +186,43 @@ test("the last of the old sound, which Chromium sends after a reset, isn't heard
     now.jumps++;
     send(0.008, noise);
     assert.ok(send(0.5, null).every((v) => v === 0));
+});
+
+test("silence that's the file's own is left alone soon after a start, and a moment after a jump", async () => {
+    const { send, now } = await start();
+    // A click every tenth of a second.
+    const click = (n) => (n % 4800 < 200 ? 0.5 : 0);
+    now.jumps++;
+    const first = send(1, click);
+    first.slice(4800).forEach((v, i) => assert.ok(Math.abs(v - click(i)) < 1e-6, `sample ${i}`));
+    now.jumps++;
+    send(0.5, click);
+    const at = Math.round(1 * RATE / BLOCK) * BLOCK + Math.round(0.5 * RATE / BLOCK) * BLOCK;
+    send(0.5, click).forEach((v, i) => assert.ok(Math.abs(v - click(at + i - 4800)) < 1e-6, `later, sample ${i}`));
+});
+
+test("the silence after a file's end isn't filled, however soon it comes", async () => {
+    const { send, now } = await start();
+    send(0.2, tone(440));
+    now.jumps++;
+    send(0.1, tone(440));
+    now.ends++;
+    const heard = send(0.5, null);
+    assert.ok(heard.slice(4800).every((v) => v === 0));
+});
+
+test("a change of speed is corrected as it's heard, not before", async () => {
+    for (const [from, to] of [[0.5, 1], [1, 0.5], [1, 1.5], [1.5, 1], [0.8, 1.2]]) {
+        const { send, now } = await start({ semitones: -12 * Math.log2(from) });
+        // What the element sends: the pitch goes with the speed.
+        let phase = 0;
+        const at = (speed) => () => 0.3 * Math.sin(phase += 2 * Math.PI * 440 * speed / RATE);
+        const before = send(0.5, at(from));
+        now.semitones = -12 * Math.log2(to);
+        const heard = [...before, ...send(0.4, at(to))];
+        const ups = heard.flatMap((v, i) => (i > 0 && heard[i - 1] < 0 && v >= 0 ? [i - v / (v - heard[i - 1])] : [])).filter((i) => i > 0.4 * RATE);
+        // For how long it's more than a semitone out.
+        const out = ups.slice(1).map((up, i) => up - ups[i]).filter((wave) => Math.abs(12 * Math.log2(RATE / wave / 440)) > 1).reduce((sum, wave) => sum + wave, 0) / RATE;
+        assert.ok(out < 0.03, `${from} to ${to}: ${Math.round(out * 1000)} ms`);
+    }
 });

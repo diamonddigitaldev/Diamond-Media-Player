@@ -35,24 +35,26 @@ function createSound(media) {
         settings = processor.parameters;
     }
 
+    const count = (name) => {
+        if (settings) settings.get(name).value++;
+    };
+
     function apply() {
         // Opening a file goes back to the default rate.
         media.defaultPlaybackRate = speed / 100;
         media.playbackRate = speed / 100;
+        const byItself = 12 * Math.log2(speed / 100);
         // Chromium's own correction pops as the speed leaves 100%, so the processor does all of it.
-        media.preservesPitch = settings === null;
-        if (settings) settings.get("semitones").value = pitch - 12 * Math.log2(speed / 100);
+        // Without the processor, it's the nearer of the two that Chromium can do.
+        media.preservesPitch = settings === null && Math.abs(pitch) <= Math.abs(pitch - byItself);
+        if (settings) settings.get("semitones").value = pitch - byItself;
     }
 
     /** The silence that's coming is the file finding its place, and not its own. */
-    function jump() {
-        if (settings) settings.get("jumps").value++;
-    }
+    const jump = () => count("jumps");
 
     /** Forget the sound still on its way. */
-    function reset() {
-        if (settings) settings.get("resets").value++;
-    }
+    const reset = () => count("resets");
 
     // Stopped while nothing plays, as a running one keeps the computer awake. It stops with sound still
     // on its way, which comes out on Play, so none is lost.
@@ -71,8 +73,12 @@ function createSound(media) {
     media.addEventListener("pause", () => {
         if (media.ended) {
             // The last of it has still to be heard.
+            count("ends");
             clearTimeout(stopping);
-            stopping = setTimeout(stop, SONG_DELAY * 3);
+            stopping = setTimeout(() => {
+                reset();
+                stop();
+            }, SONG_DELAY * 3);
             return;
         }
         jump();
@@ -94,14 +100,15 @@ function createSound(media) {
     return {
         context,
         volume,
-        /** Resolves once files can be played. */
+        /** Resolves once files can be played, with whether the pitch can be changed. */
         ready: load().catch((err) => {
             // The player still plays, and its speed still changes.
             console.error(`Couldn't load the speed and pitch processor: ${err?.message ?? err.type}`);
             source.connect(volume);
         }).then(() => {
             apply();
-            if (media.paused) return context.suspend();
+            if (media.paused) context.suspend();
+            return settings !== null;
         }),
         jump,
         /** @param {number} level - 0 to 1. */

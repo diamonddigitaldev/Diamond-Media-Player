@@ -145,8 +145,14 @@ function createSpeedPanel({ setSpeedAndPitch, onClose }) {
         get open() {
             return !panel.hidden;
         },
-        /** Set what was kept from the last launch. */
-        setSaved(saved) {
+        /**
+         * Set what was kept from the last launch.
+         * @param {{ tempo: number, pitch: number, linked: boolean }} saved
+         * @param {boolean} canShift - Whether the pitch can be changed apart from the speed.
+         */
+        setSaved(saved, canShift) {
+            pitchSlider.disabled = !canShift;
+            numbers[1].field.disabled = !canShift;
             speed = saved.tempo;
             pitch = saved.pitch;
             linked = saved.linked;

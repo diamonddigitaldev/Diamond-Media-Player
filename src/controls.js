@@ -53,11 +53,17 @@ function createControls(media, sound, { step }) {
         return media.play().catch(() => {});
     }
 
+    function pause() {
+        // Said first, as the silence can come before the event does.
+        if (!media.paused) sound.jump();
+        media.pause();
+    }
+
     function togglePlay() {
         // Without this, an empty player counts as playing.
         if (!ready) return;
         if (media.paused) play();
-        else media.pause();
+        else pause();
     }
 
     // What's shown follows the element's events, whatever played or paused it.
@@ -275,8 +281,8 @@ function createControls(media, sound, { step }) {
     // Left to itself, Chromium would play, pause and move the silent sound too.
     const ACTIONS = {
         play: () => { if (media.paused) togglePlay(); },
-        pause: () => media.pause(),
-        stop: () => media.pause(),
+        pause,
+        stop: pause,
         seekto: ({ seekTime }) => seekTo(seekTime),
         seekbackward: ({ seekOffset }) => seekTo(media.currentTime - (seekOffset || SEEK_SECONDS)),
         seekforward: ({ seekOffset }) => seekTo(media.currentTime + (seekOffset || SEEK_SECONDS)),

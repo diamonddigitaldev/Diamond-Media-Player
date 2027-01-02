@@ -56,6 +56,8 @@ async function record(page) {
             length: levels.length,
             /** The longest gap in it, in milliseconds. */
             gap,
+            /** How long it's silent at first. */
+            start: levels.findIndex((level) => level > 0.005),
             loudness: usual,
             /** The biggest step from one sample to the next. A tone alone has small ones. */
             pop,

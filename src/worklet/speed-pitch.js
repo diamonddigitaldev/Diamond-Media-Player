@@ -10,7 +10,7 @@ import "../../node_modules/signalsmith-stretch/SignalsmithStretch.js";
 
 const StretchProcessor = globalThis.StretchProcessor;
 
-/** How long after a jump, in seconds of sound, silence still counts as part of it. */
+/** How long after a jump its silence can start, in seconds. Later silence is the file's own. */
 const JUMP = 0.3;
 /** The last sound is held for this long at most, then it fades out. In seconds, as are the rest. */
 const HOLD = 0.3;
@@ -19,6 +19,8 @@ const FADE_OUT = 0.2;
 const HELD_FROM = 0.1;
 /** After a reset, Chromium still has about 8 ms of the old sound to send. This much is left out. */
 const STALE = 0.01;
+/** It has sent all of it once it has been silent for this long. */
+const DRAINED = 0.1;
 /** From the held sound to the new one, and between the plain sound and the stretched. */
 const BLEND_NEW = 0.01;
 const BLEND = 0.03;
@@ -37,6 +39,8 @@ class SpeedPitchProcessor extends StretchProcessor {
             { name: "delay", defaultValue: 100, minValue: 20, maxValue: 200 },
             // Goes up by one for each jump, pause and play.
             { name: "jumps", defaultValue: 0 },
+            // Goes up by one when a file ends: the silence that follows is real.
+            { name: "ends", defaultValue: 0 },
             // Goes up by one to forget the sound still inside, as for a new file.
             { name: "resets", defaultValue: 0 },
         ].map((each) => ({ ...each, automationRate: "k-rate" }));
@@ -46,15 +50,18 @@ class SpeedPitchProcessor extends StretchProcessor {
         super(options);
         this.delay = 0;
         this.jumps = 0;
+        this.ends = 0;
         this.resets = 0;
+        /** How many samples of silence have come in since the last sound. */
+        this.silence = 0;
     }
 
     /** Start again with nothing inside. */
     clear() {
         /** Samples still to leave out. */
-        this.stale = this.heard ? Math.round(STALE * sampleRate) : 0;
+        this.stale = this.heard && this.silence < DRAINED * sampleRate ? Math.round(STALE * sampleRate) : 0;
         this.heard = false;
-        /** Samples of sound left in which silence counts as part of a jump. */
+        /** Samples left in which silence that starts is a jump's. */
         this.jumping = 0;
         /** How many samples the last sound has been held for, and how loud it still is (1 to 0). */
         this.filled = 0;
@@ -63,6 +70,8 @@ class SpeedPitchProcessor extends StretchProcessor {
         this.stretched = 0;
         /** Above 0 when the two move together, so a blend of them doesn't cancel out. */
         this.agreement = 0;
+        /** The semitones asked for, a block at a time, newest first. */
+        this.asked = [];
         for (const channel of this.past) channel.fill(0);
         this.wasmModule._reset();
     }
@@ -106,7 +115,7 @@ class SpeedPitchProcessor extends StretchProcessor {
 
     /** Where in the block a jump's silence starts and ends, or null for none. */
     gapIn(input, size) {
-        if (!this.heard || this.jumping <= 0) return null;
+        if (!this.heard || (this.jumping <= 0 && !this.inGap)) return null;
         const silent = (i) => input.every((channel) => channel[i] === 0);
         let end = 0;
         // Silence at the start of a block only goes on from silence at the end of the last one.
@@ -141,7 +150,7 @@ class SpeedPitchProcessor extends StretchProcessor {
         else if (this.filled > HOLD * sampleRate) this.filling = towards(this.filling, 0, 1 / (FADE_OUT * sampleRate));
     }
 
-    process([input], [output], { semitones: [semitones], delay: [delay], jumps: [jumps], resets: [resets] }) {
+    process([input], [output], { semitones: [semitones], delay: [delay], jumps: [jumps], ends: [ends], resets: [resets] }) {
         // The page plays nothing until the library says it's ready.
         if (!this.wasmReady) return true;
         const reset = resets !== this.resets;
@@ -150,11 +159,20 @@ class SpeedPitchProcessor extends StretchProcessor {
         else if (reset) this.clear();
         if (jumps !== this.jumps) {
             this.jumps = jumps;
-            this.jumping = JUMP * sampleRate;
+            // With nothing heard yet, there's nothing to hold.
+            this.jumping = this.heard ? JUMP * sampleRate : 0;
+        }
+        if (ends !== this.ends) {
+            this.ends = ends;
+            this.jumping = 0;
+            this.inGap = false;
         }
 
         const size = output[0].length;
         const gap = this.gapIn(input, size);
+        /** Whether this block ends in a jump's silence, which goes on for as long as it takes. */
+        this.inGap = gap !== null && gap[1] === size;
+        this.jumping -= size;
         const into = this.buffersIn.map((pointer) => this.view(pointer, size));
         const plain = into.map(() => new Float32Array(size));
         // One for all of them, as this runs 48,000 times a second.
@@ -167,10 +185,8 @@ class SpeedPitchProcessor extends StretchProcessor {
                 if (samples[c] !== 0) silent = false;
             }
             if (this.stale > 0) this.stale--;
-            if (!silent) {
-                this.heard = true;
-                this.jumping--;
-            }
+            this.silence = silent ? this.silence + 1 : 0;
+            if (!silent) this.heard = true;
             this.bridge(samples, inGap);
             for (let c = 0; c < samples.length; c++) {
                 into[c][i] = samples[c];
@@ -181,12 +197,20 @@ class SpeedPitchProcessor extends StretchProcessor {
         }
 
         const wasm = this.wasmModule;
-        wasm._setTransposeSemitones(semitones, TONAL_LIMIT / sampleRate);
+        // The element's speed changes what comes in from now on, and what's inside came in at the old one.
+        // The library works on sound from half the delay ago, and what comes out is from all of it.
+        this.asked.unshift(semitones);
+        const blocks = Math.ceil(this.bufferLength / size);
+        if (this.asked.length > blocks + 1) this.asked.pop();
+        const halfway = Math.min(Math.round(blocks / 2), this.asked.length - 1);
+        wasm._setTransposeSemitones(this.asked[halfway], TONAL_LIMIT / sampleRate);
         wasm._process(size, size);
         const made = this.buffersOut.map((pointer) => this.view(pointer, size));
 
         // Stretched sound isn't quite the same, even moved by 0, so it's only used where it's needed.
-        const stretch = Math.abs(semitones) > 1e-4 || (this.stretched === 1 && this.agreement <= 0) ? 1 : 0;
+        // The blend starts as the library does, so it's over when the change comes out.
+        const moved = this.asked.slice(halfway).some((each) => Math.abs(each) > 1e-4);
+        const stretch = moved || (this.stretched === 1 && this.agreement <= 0) ? 1 : 0;
         const wasStretched = this.stretched;
         let together = 0;
         for (let i = 0; i < size; i++) {

@@ -103,10 +103,10 @@ document.getElementById("show-in-folder").addEventListener("click", () => app.sh
 
 // -- Starting --------------------------------------------------------------------------
 
-Promise.all([window.kitAPI.getSettings(), sound.ready]).then(async ([{ volume, repeat, tempo, pitch, linked }]) => {
+Promise.all([window.kitAPI.getSettings(), sound.ready]).then(async ([{ volume, repeat, tempo, pitch, linked }, canShift]) => {
     controls.setSavedVolume(volume);
     controls.setRepeat(repeat);
-    speedPanel.setSaved({ tempo, pitch, linked });
+    speedPanel.setSaved({ tempo, pitch, linked }, canShift);
     app.onOpened(open);
     for (const opened of await app.takeWaiting()) open(opened);
 });
