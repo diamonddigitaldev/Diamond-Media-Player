@@ -239,3 +239,24 @@ test("a change of speed is corrected as it's heard, not before", async () => {
         assert.ok(out < 0.03, `${from} to ${to}: ${Math.round(out * 1000)} ms`);
     }
 });
+
+test("a jump straight after another goes on with the sound held, not the faint start of an MP3", async () => {
+    for (const bit of [0.003, 0.01, 0.02, 0.03, 0.05, 0.07]) {
+        const { send, now } = await start();
+        send(0.5, tone(440));
+        const heard = [];
+        for (let jump = 0; jump < 4; jump++) {
+            now.jumps++;
+            const from = jump * 1e5;
+            // Its first 20 milliseconds rise from nothing.
+            let n = 0;
+            heard.push(...send(0.07, null), ...send(bit, () => tone(440)(from + n) * Math.min(1, (n++ / 960) ** 2) || 1e-9));
+        }
+        now.jumps++;
+        heard.push(...send(0.2, null));
+        // Each 10 milliseconds, as a gap any shorter isn't heard.
+        const least = Math.min(...Array.from({ length: Math.floor(heard.length / 480) }, (_, k) => Math.max(...levels(heard.slice(k * 480, k * 480 + 480)))));
+        assert.ok(least > 0.05, `${bit}: ${least}`);
+        assert.ok(biggestStep(heard) < 0.1, `${bit}: ${biggestStep(heard)}`);
+    }
+});

@@ -100,3 +100,4 @@ What the app does, with the test that checks each one. A feature is added here i
 | Sound | A change of speed never gives a burst at the wrong pitch | `test/speed-pitch.test.js`: a change of speed is corrected as it's heard, not before |
 | Sound | Silence in a file is left alone | `test/speed-pitch.test.js`: silence that's the file's own is left alone soon after a start, and a moment after a jump |
 | Sound | A jump on a slow drive leaves no more gaps than a quick one | `test/speed-pitch.test.js`: both silences of a slow jump are filled |
+| Sound | Jumps one straight after another leave no gap | `test/speed-pitch.test.js`: a jump straight after another goes on with the sound held, not the faint start of an MP3 |

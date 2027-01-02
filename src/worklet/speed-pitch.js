@@ -15,22 +15,25 @@ const StretchProcessor = globalThis.StretchProcessor;
  * drive makes long. An MP3 can send a little sound between two silences. Later silence is the file's own.
  */
 const JUMP = 0.3;
-const MOST_GAPS = 3;
+const MOST_GAPS = 2;
 /** A shorter silence, such as one sample of a tone, isn't counted as one. */
 const SHORT = 0.001;
 /** The last sound is held for this long at most, then it fades out. In seconds, as are the rest. */
 const HOLD = 0.3;
 const FADE_OUT = 0.2;
-/** How much of the last sound is used to hold it: what has come since the last silence, within these. */
+/** How much of the last sound is used to hold it, at most. */
 const HELD_FROM = 0.1;
-const HELD_LEAST = 0.02;
+/** An MP3's first sound after a jump is faint for this long, so it's never held. */
+const FAINT = 0.02;
 /** After a reset, Chromium still has about 8 ms of the old sound to send. This much is left out. */
 const STALE = 0.01;
 /** It has sent all of it once it has been silent for this long. */
 const DRAINED = 0.1;
 /** From the held sound to the new one, and between the plain sound and the stretched. */
-const BLEND_NEW = 0.01;
+const BLEND_NEW = 0.02;
 const BLEND = 0.03;
+/** To take away a step where sound that stops short meets the held one. */
+const SMOOTH = 0.003;
 /** Above this, in Hz, sounds move by a set distance and not in proportion, which keeps voices and cymbals natural. */
 const TONAL_LIMIT = 8000;
 /** A pitch asked for no longer than this is passed through, and not heard. */
@@ -75,11 +78,16 @@ class SpeedPitchProcessor extends StretchProcessor {
         this.gaps = 0;
         /** Whether the last block ended in a jump's silence. */
         this.inGap = false;
-        /** How many samples the last sound has been held for, and how loud it still is (1 to 0). */
-        this.filled = 0;
+        /** How far into the held sound it is, how many samples of it there are, and how loud it is (0 to 1). */
+        this.held = 0;
+        this.holding = 0;
         this.filling = 0;
-        /** How many samples have come in since the last one. */
-        this.since = 0;
+        /** How long this silence is, and how much sound has come since the last one, in samples. */
+        this.gap = 0;
+        this.since = Infinity;
+        /** The step to take away, for each channel, and how much of it is left (1 to 0). */
+        this.step = this.buffersIn.map(() => 0);
+        this.stepping = 0;
         /** How much of the output is the stretched sound (1), and how much is the plain one (0). */
         this.stretched = 0;
         /** Above 0 when the two move together, so a blend of them doesn't cancel out. */
@@ -147,25 +155,41 @@ class SpeedPitchProcessor extends StretchProcessor {
      * backwards and forwards so that it joins with no step, and blends into the new one.
      */
     bridge(samples, inGap) {
-        if (!inGap) this.since++;
-        if (!inGap && this.filling === 0) {
-            this.filled = 0;
+        if (inGap) {
+            if (this.gap++ === 0) this.hold();
+            this.filling = this.gap > HOLD * sampleRate ? towards(this.filling, 0, 1 / (FADE_OUT * sampleRate)) : towards(this.filling, 1, 1 / (BLEND_NEW * sampleRate));
+        } else {
+            if (this.gap > SHORT * sampleRate) this.since = 0;
+            // Once it has faded out, it doesn't come back.
+            if (this.gap > 0 && this.filling === 0) this.holding = 0;
+            this.gap = 0;
+            this.since++;
+            this.filling = towards(this.filling, 0, 1 / (BLEND_NEW * sampleRate));
+        }
+        if (this.filling === 0 && this.stepping === 0) return;
+        const turn = this.held++ % (this.holding * 2);
+        const i = turn < this.holding ? turn : this.holding * 2 - 1 - turn;
+        for (let c = 0; c < samples.length; c++) {
+            samples[c] += (this.last[c][i] - samples[c]) * this.filling;
+            if (this.stepping === 1) this.step[c] = this.ago(c, 1) - samples[c];
+            samples[c] += this.step[c] * this.stepping;
+        }
+        this.stepping = towards(this.stepping, 0, 1 / (SMOOTH * sampleRate));
+    }
+
+    /** Take the last sound, to hold it. If too little has come since the last silence, the sound held then goes on. */
+    hold() {
+        const good = this.since - FAINT * sampleRate;
+        if (this.holding > 0 && good < FAINT * sampleRate) {
+            this.stepping = 1;
             return;
         }
-        if (this.filled === 0) {
-            this.filling = 1;
-            this.holding = Math.min(this.last[0].length, Math.max(this.since, Math.round(HELD_LEAST * sampleRate)));
-            this.since = 0;
-            this.last.forEach((last, c) => {
-                for (let i = 0; i < this.holding; i++) last[i] = this.ago(c, i + 1);
-            });
-        }
-        const length = this.holding;
-        const turn = this.filled++ % (length * 2);
-        const i = turn < length ? turn : length * 2 - 1 - turn;
-        for (let c = 0; c < samples.length; c++) samples[c] += (this.last[c][i] - samples[c]) * this.filling;
-        if (!inGap) this.filling = towards(this.filling, 0, 1 / (BLEND_NEW * sampleRate));
-        else if (this.filled > HOLD * sampleRate) this.filling = towards(this.filling, 0, 1 / (FADE_OUT * sampleRate));
+        this.held = 0;
+        this.filling = 1;
+        this.holding = Math.round(Math.min(this.last[0].length, Math.max(good, FAINT * sampleRate)));
+        this.last.forEach((last, c) => {
+            for (let i = 0; i < this.holding; i++) last[i] = this.ago(c, i + 1);
+        });
     }
 
     process([input], [output], { semitones: [semitones], delay: [delay], jumps: [jumps], ends: [ends], resets: [resets] }) {
@@ -191,7 +215,7 @@ class SpeedPitchProcessor extends StretchProcessor {
         const gap = this.gapIn(input, size);
         // Whether there's any sound of the file's in this block.
         const sounds = gap === null || gap[0] > 0 || gap[1] < size;
-        if (this.inGap && sounds && this.filled > SHORT * sampleRate) this.gaps++;
+        if (this.inGap && sounds && this.gap > SHORT * sampleRate) this.gaps++;
         this.inGap = gap !== null && gap[1] === size;
         if (sounds) this.jumping -= size;
         const into = this.buffersIn.map((pointer) => this.view(pointer, size));
