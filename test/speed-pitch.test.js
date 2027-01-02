@@ -114,8 +114,7 @@ test("a slider that goes past the default and comes back makes no gap or pop", a
         now.semitones = semitones;
         heard.push(...send(0.03, tone(440)));
     }
-    // The library dips for a moment when the pitch goes 2 semitones and back this fast.
-    assert.ok(Math.min(...levels(heard)) > 0.05, String(Math.min(...levels(heard))));
+    assert.ok(Math.min(...levels(heard)) > 0.1, String(Math.min(...levels(heard))));
     assert.ok(biggestStep(heard) < 0.08, String(biggestStep(heard)));
 });
 

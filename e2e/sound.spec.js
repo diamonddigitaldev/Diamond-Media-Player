@@ -127,6 +127,14 @@ test("Mute and pause are silent, and a song paused plays on with no gap", async 
 
     stop = await record(page);
     await page.waitForTimeout(300);
+    // On a slow computer, the page hears that it has paused well after the sound has stopped.
+    await inMedia(page, (media) => {
+        const pause = media.pause;
+        media.pause = () => {
+            pause.call(media);
+            for (const until = performance.now() + 60; performance.now() < until;);
+        };
+    });
     for (let i = 0; i < 3; i++) {
         await page.keyboard.press("Space");
         await expect.poll(() => page.evaluate(() => sound.context.state)).toBe("suspended");

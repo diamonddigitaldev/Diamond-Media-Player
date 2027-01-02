@@ -26,6 +26,8 @@ const BLEND_NEW = 0.01;
 const BLEND = 0.03;
 /** Above this, in Hz, sounds move by a set distance and not in proportion, which keeps voices and cymbals natural. */
 const TONAL_LIMIT = 8000;
+/** A pitch asked for no longer than this is passed through, and not heard. */
+const PASSING = 0.032;
 
 /** One step of a fade between 0 and 1. */
 const towards = (now, wanted, step) => (now < wanted ? Math.min(wanted, now + step) : Math.max(wanted, now - step));
@@ -203,7 +205,11 @@ class SpeedPitchProcessor extends StretchProcessor {
         const blocks = Math.ceil(this.bufferLength / size);
         if (this.asked.length > blocks + 1) this.asked.pop();
         const halfway = Math.min(Math.round(blocks / 2), this.asked.length - 1);
-        wasm._setTransposeSemitones(this.asked[halfway], TONAL_LIMIT / sampleRate);
+        // The middle value of those around it, which keeps every change where it is, but leaves out a pitch
+        // passed through for less than the library's own step. That would only make it waver.
+        const around = Math.round(PASSING * sampleRate / size);
+        const nearby = this.asked.slice(Math.max(0, halfway - around), halfway + around + 1).sort((a, b) => a - b);
+        wasm._setTransposeSemitones(nearby[nearby.length >> 1], TONAL_LIMIT / sampleRate);
         wasm._process(size, size);
         const made = this.buffersOut.map((pointer) => this.view(pointer, size));
 
