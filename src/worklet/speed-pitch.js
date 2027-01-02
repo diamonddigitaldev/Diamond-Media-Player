@@ -16,7 +16,10 @@ const StretchProcessor = globalThis.StretchProcessor;
  */
 const JUMP = 0.3;
 const MOST_GAPS = 2;
-/** Nothing that starts this long after a jump is the jump's, however silent it has been since. */
+/**
+ * Silence that starts this long after a jump is the file's own, however silent it has been since. On a drive
+ * slower than this, a second silence isn't filled, but the sound has been gone for seconds by then.
+ */
 const LONGEST_WAIT = 3;
 /** A shorter silence, such as one sample of a tone, isn't counted as one. */
 const SHORT = 0.001;
