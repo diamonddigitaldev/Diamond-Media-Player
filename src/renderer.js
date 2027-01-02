@@ -1,6 +1,6 @@
 "use strict";
 
-/* global createControls, createHiding */
+/* global createSound, createControls, createHiding, createSpeedPanel */
 
 const app = window.electronAPI;
 const { ui } = window.kit;
@@ -24,8 +24,11 @@ async function step(by) {
     if (neighbours) controls.setNeighbours(neighbours);
 }
 
-const controls = createControls(media, { step });
-const hiding = createHiding({ media, picture, bar: controlsBar, button: fullScreenButton, isVideo });
+const sound = createSound(media);
+const controls = createControls(media, sound, { step });
+const hiding = createHiding({ media, picture, bar: controlsBar, button: fullScreenButton, isVideo, inUse: () => speedPanel.open });
+// After what hides the controls, and before the frame, so Escape closes the panel and does nothing else.
+const speedPanel = createSpeedPanel({ setSpeedAndPitch: sound.setSpeedAndPitch, onClose: hiding.show });
 
 const shell = ui.mountShell({
     title: "Diamond Media Player",
@@ -100,9 +103,10 @@ document.getElementById("show-in-folder").addEventListener("click", () => app.sh
 
 // -- Starting --------------------------------------------------------------------------
 
-window.kitAPI.getSettings().then(async ({ volume, repeat }) => {
+window.kitAPI.getSettings().then(async ({ volume, repeat, tempo, pitch, linked }) => {
     controls.setSavedVolume(volume);
     controls.setRepeat(repeat);
+    speedPanel.setSaved({ tempo, pitch, linked }, await sound.ready);
     app.onOpened(open);
     for (const opened of await app.takeWaiting()) open(opened);
 });

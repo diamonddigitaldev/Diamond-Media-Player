@@ -6,7 +6,8 @@ const button = (page, name) => page.getByRole("region", { name: "Player Controls
 const inMedia = (page, read, arg) => page.locator("#media").evaluate(read, arg);
 const paused = (page) => inMedia(page, (media) => media.paused);
 const time = (page) => inMedia(page, (media) => media.currentTime);
-const heard = (page) => inMedia(page, (media) => Math.round(media.volume * 100));
+/* global sound */
+const heard = (page) => page.evaluate(() => Math.round(sound.volume.gain.value * 100));
 const saved = (page) => page.evaluate(() => window.kitAPI.getSettings());
 
 /** Press the mouse on a slider, this far along it. */
@@ -54,7 +55,7 @@ async function useKeyboard(player, name) {
     // Every control can be reached, and Space presses the one it's on.
     await page.locator("#previous").evaluate((first) => { first.disabled = false; });
     await page.locator("#position").focus();
-    for (const id of ["previous", "play", "next", "repeat", "mute", "volume", "full-screen"]) {
+    for (const id of ["previous", "play", "next", "repeat", "speed", "mute", "volume", "full-screen"]) {
         await page.locator("#next").evaluate((next) => { next.disabled = false; });
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
@@ -102,7 +103,7 @@ test("the volume is changed with the slider and the arrow keys, and is kept", as
     // Ten steps down is silence, not a little above it.
     for (let step = 0; step < 10; step++) await page.keyboard.press("ArrowDown");
     await expect(page.locator("#mute .material-icons-round")).toHaveText("volume_off");
-    expect(await inMedia(page, (media) => media.volume)).toBe(0);
+    expect(await heard(page)).toBe(0);
     await expect.poll(async () => (await saved(page)).volume).toBe(0);
     await page.keyboard.press("ArrowUp");
     await expect(page.locator("#mute .material-icons-round")).toHaveText("volume_down");
@@ -161,7 +162,7 @@ async function playToEnd(player, made) {
     const page = await player.launch([player.addFile(made, made)]);
     await expect(button(page, "Play")).toBeVisible();
     // Paused at its start, as Chromium drops a player that has ended from the system's media controls.
-    await expect.poll(() => inMedia(page, (media) => [media.paused, media.ended, media.currentTime < 0.2, Math.round(media.volume * 100)]))
+    await expect.poll(() => inMedia(page, (media) => [media.paused, media.ended, media.currentTime < 0.2, Math.round(sound.volume.gain.value * 100)]))
         .toEqual([true, false, true, 40]);
     expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
     await page.keyboard.press("Space");
@@ -437,7 +438,9 @@ test("of two songs opened straight after launch, the second plays from its start
     // Nothing interrupts it: no second start, no jump, and no moment of silence.
     await inMedia(page, (media) => {
         window.interrupted = [];
-        for (const event of ["pause", "seeking", "volumechange"]) media.addEventListener(event, () => window.interrupted.push(event));
+        for (const event of ["pause", "seeking"]) media.addEventListener(event, () => window.interrupted.push(event));
+        const setVolume = sound.setVolume;
+        sound.setVolume = (level) => { window.interrupted.push("volume"); setVolume(level); };
     });
     await page.evaluate(([first, second]) => Promise.all([window.electronAPI.openDropped([first]), window.electronAPI.openDropped([second])]), files);
     await expectPlaying(page, "second.mp3");

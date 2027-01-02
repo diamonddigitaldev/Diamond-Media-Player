@@ -7,12 +7,15 @@ const SEEK_SECONDS = 10;
 const VOLUME_STEP = 5;
 /** The volume Unmute gives when the app opened at 0%. */
 const QUIET = 50;
+/** The least time between moves while the position slider is dragged, so each place is heard before the next. */
+const DRAG_MS = 120;
 
 /**
  * @param {HTMLMediaElement} media
+ * @param {{ jump: () => void, setVolume: (level: number) => void }} sound - What sound.js made of it.
  * @param {{ step: (by: number) => void }} actions - step: play the next file (1) or the one before (-1).
  */
-function createControls(media, { step }) {
+function createControls(media, sound, { step }) {
     const { format, keys } = window.kit;
     const $ = (id) => document.getElementById(id);
     const bar = $("controls");
@@ -50,11 +53,17 @@ function createControls(media, { step }) {
         return media.play().catch(() => {});
     }
 
+    function pause() {
+        // Said first, as the silence can come before the event does.
+        if (!media.paused) sound.jump();
+        media.pause();
+    }
+
     function togglePlay() {
         // Without this, an empty player counts as playing.
         if (!ready) return;
         if (media.paused) play();
-        else media.pause();
+        else pause();
     }
 
     // What's shown follows the element's events, whatever played or paused it.
@@ -89,6 +98,7 @@ function createControls(media, { step }) {
         const toEnd = seconds >= media.duration;
         endSentTo = toEnd ? media.duration : Infinity;
         if (toEnd) endedOnKey = true;
+        if (!media.paused) sound.jump();
         media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(media.duration, seconds) : seconds);
         showTime();
     }
@@ -96,9 +106,10 @@ function createControls(media, { step }) {
     /** Tell the system's media controls how far the file is, or they show the silent sound's time. */
     function sharePosition() {
         const duration = media.duration || 0;
-        session.setPositionState({ duration, position: Math.min(media.currentTime, duration) });
+        // At another speed, its time moves at that speed.
+        session.setPositionState({ duration, position: Math.min(media.currentTime, duration), playbackRate: media.playbackRate });
     }
-    for (const event of ["playing", "pause", "seeked", "durationchange", "emptied"]) media.addEventListener(event, sharePosition);
+    for (const event of ["playing", "pause", "seeked", "ratechange", "durationchange", "emptied"]) media.addEventListener(event, sharePosition);
 
     function showTime() {
         const length = Number.isFinite(media.duration) ? Math.floor(media.duration) : 0;
@@ -114,6 +125,41 @@ function createControls(media, { step }) {
     }
     for (const event of ["timeupdate", "durationchange", "seeked", "emptied"]) media.addEventListener(event, showTime);
 
+    /** Set for a while after each move of a drag, while the next one waits. */
+    let dragTimer = null;
+    /** Where the slider has been dragged to since, or null. */
+    let draggedTo = null;
+
+    function drag(seconds) {
+        // Paused, there's no sound to leave gaps in.
+        if (!seeking || media.paused) seekTo(seconds);
+        else if (dragTimer !== null) draggedTo = seconds;
+        else {
+            seekTo(seconds);
+            dragTimer = setTimeout(dragOn, DRAG_MS);
+        }
+    }
+
+    function dragOn() {
+        dragTimer = null;
+        if (draggedTo === null) return;
+        if (media.seeking) {
+            dragTimer = setTimeout(dragOn, DRAG_MS);
+            return;
+        }
+        const seconds = draggedTo;
+        draggedTo = null;
+        drag(seconds);
+    }
+
+    /** Let go, or the file has gone: nothing waits any more. */
+    function endDrag() {
+        clearTimeout(dragTimer);
+        dragTimer = null;
+        draggedTo = null;
+    }
+    media.addEventListener("emptied", endDrag);
+
     /** The mouse or finger holding the slider, as another finger can tap elsewhere. */
     let holder = null;
     position.addEventListener("pointerdown", ({ button, pointerId }) => {
@@ -124,12 +170,14 @@ function createControls(media, { step }) {
     for (const event of ["pointerup", "pointercancel"]) {
         document.addEventListener(event, ({ pointerId }) => {
             if (!seeking || pointerId !== holder) return;
+            if (draggedTo !== null) seekTo(draggedTo);
+            endDrag();
             seeking = false;
             settle();
             showTime();
         });
     }
-    position.addEventListener("input", () => seekTo(position.valueAsNumber));
+    position.addEventListener("input", () => drag(position.valueAsNumber));
 
     /**
      * At the end, go back to the start, unless the slider is held there. Moved back from the end, carry on.
@@ -172,7 +220,7 @@ function createControls(media, { step }) {
 
     function showVolume() {
         const percent = heard();
-        media.volume = percent / 100;
+        sound.setVolume(percent / 100);
         volumeSlider.value = percent;
         volumeSlider.title = `${percent}%`;
         volumeSlider.setAttribute("aria-valuetext", `${percent}%`);
@@ -233,8 +281,8 @@ function createControls(media, { step }) {
     // Left to itself, Chromium would play, pause and move the silent sound too.
     const ACTIONS = {
         play: () => { if (media.paused) togglePlay(); },
-        pause: () => media.pause(),
-        stop: () => media.pause(),
+        pause,
+        stop: pause,
         seekto: ({ seekTime }) => seekTo(seekTime),
         seekbackward: ({ seekOffset }) => seekTo(media.currentTime - (seekOffset || SEEK_SECONDS)),
         seekforward: ({ seekOffset }) => seekTo(media.currentTime + (seekOffset || SEEK_SECONDS)),
@@ -255,7 +303,8 @@ function createControls(media, { step }) {
     for (const event of ["mouseup", "click"]) {
         document.addEventListener(event, ({ detail }) => {
             const active = document.activeElement;
-            if (detail > 0 && active?.closest("#controls, #toolbar, #player-view, .nav-rail")) active.blur();
+            // A number being typed is the exception.
+            if (detail > 0 && !active?.matches("[type=text]") && active?.closest("#controls, #toolbar, #player-view, .nav-rail")) active.blur();
         });
     }
 
@@ -281,7 +330,7 @@ function createControls(media, { step }) {
             return;
         }
         const by = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }[event.code];
-        if (!by || target === volumeSlider) return;
+        if (!by || target === volumeSlider || target.closest("#speed-panel")) return;
         const onPosition = target === position;
         // The other sections have lists and tabs of their own to move through.
         if (!onPosition && document.querySelector(".app-shell").dataset.view !== "player") return;

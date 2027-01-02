@@ -74,3 +74,30 @@ What the app does, with the test that checks each one. A feature is added here i
 | Full screen | A song keeps its controls, and Escape leaves at once | `e2e/full-screen.spec.js`: a song keeps its controls in full screen, after a video that hid them too, and Escape leaves |
 | Full screen | In a window, the controls never hide | `e2e/full-screen.spec.js`: in a window, a video keeps its controls |
 | Layout | The drop area, the picture and the controls share their edges with the title and the last button | `e2e/full-screen.spec.js`: the drop area, the picture and the controls share their edges with the title and the last button, at three widths |
+| Sound | Changing speed or pitch leaves no gap in a song | `e2e/sound.spec.js`: changing speed and pitch leaves no gap in a song |
+| Sound | The same for a video | `e2e/sound.spec.js`: changing speed and pitch leaves no gap in a video |
+| Sound | Changing speed or pitch skips and repeats nothing | `e2e/sound.spec.js`: changing speed and pitch skips and repeats nothing |
+| Sound | Jumping and dragging leave no gap in a song | `e2e/sound.spec.js`: moving through a song leaves no gap, at the defaults |
+| Sound | The same at another speed and pitch | `e2e/sound.spec.js`: moving through a song leaves no gap, at another speed and pitch |
+| Sound | Jumping and dragging leave no gap in a video | `e2e/sound.spec.js`: moving through a video leaves no gap, at the defaults |
+| Sound | The same at another speed and pitch | `e2e/sound.spec.js`: moving through a video leaves no gap, at another speed and pitch |
+| Sound | A setting changed during a video never interrupts its sound | `e2e/sound.spec.js`: nothing is connected or taken away while a video plays and its settings change |
+| Sound | Mute is silent, and Play after Pause has no gap | `e2e/sound.spec.js`: Mute and pause are silent, and a song paused plays on with no gap |
+| Sound | Nothing of the old place is heard after a move while paused | `e2e/sound.spec.js`: a paused song moved elsewhere plays nothing of the old place |
+| Sound | The last of a song is heard | `e2e/sound.spec.js`: the last of a song is heard, and then nothing runs |
+| Sound | The pitch moves by as much as asked | `test/speed-pitch.test.js`: the pitch moves by as much as asked, and the change makes no gap or pop |
+| Sound | At the defaults, the sound isn't changed | `test/speed-pitch.test.js`: at the defaults, what comes out is what went in, a tenth of a second later |
+| Speed and pitch | Changed with sliders, and kept for the next file and launch | `e2e/speed.spec.js`: speed and pitch are changed with their sliders, and are there for the next file and the next launch |
+| Speed and pitch | Each moves the other when Pitch follows speed is on | `e2e/speed.spec.js`: with Pitch follows speed on, each moves the other, as on a record |
+| Speed and pitch | Reset puts both back | `e2e/speed.spec.js`: Reset puts speed and pitch back, and leaves the switch |
+| Speed and pitch | Clicking a number changes nothing | `e2e/speed.spec.js`: clicking a number and then elsewhere changes nothing |
+| Speed and pitch | Numbers can be typed | `e2e/speed.spec.js`: speed and pitch can be typed, and Escape puts the number back |
+| Speed and pitch | The panel closes with its button, Escape or a click elsewhere | `e2e/speed.spec.js`: the panel closes with its button, Escape or a click elsewhere, and not when a slider is let go outside it |
+| Speed and pitch | The panel works from the keyboard | `e2e/speed.spec.js`: the panel is used from the keyboard, and its arrow keys don't move the file |
+| Speed and pitch | In full screen, the controls stay while the panel is open | `e2e/speed.spec.js`: in full screen the controls stay while the panel is open, and Escape closes only the panel |
+| Sound | A file that ends soon after a move isn't held past its end | `e2e/sound.spec.js`: a file moved to just before its end isn't held past it, or heard again on Play |
+| Sound | Files still play if the processor can't load | `e2e/sound.spec.js`: without the processor, files still play, and their speed still changes |
+| Sound | A change of speed never gives a burst at the wrong pitch | `test/speed-pitch.test.js`: a change of speed is corrected as it's heard, not before |
+| Sound | Silence in a file is left alone | `test/speed-pitch.test.js`: silence that's the file's own is left alone soon after a start, and a moment after a jump |
+| Sound | A jump on a slow drive leaves no more gaps than a quick one | `test/speed-pitch.test.js`: both silences of a slow jump are filled |
+| Sound | Jumps one straight after another leave no gap | `test/speed-pitch.test.js`: a jump straight after another goes on with the sound held, not the faint start of an MP3 |

@@ -28,6 +28,8 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
             ["Created and maintained by ", { text: "Diamond Digital Development", href: "https://diamonddigital.dev" }, "."],
             ["Logo designed by ", { text: "TheFuturisticIdiot", href: "https://github.com/TheFuturisticIdiot" }, "."],
             "This software is licensed under the Apache 2.0 license.",
+            // Its license's text is in licenses/.
+            "Speed and pitch use Signalsmith Stretch by Geraint Luff, under the MIT license.",
         ],
         donate: "https://buymeacoff.ee/willtda",
     },

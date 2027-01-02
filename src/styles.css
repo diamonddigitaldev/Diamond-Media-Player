@@ -43,6 +43,16 @@
 #controls input[type="range"] { height: 16px; margin: 0; accent-color: var(--accent); }
 #volume { width: 92px; }
 
+/* Speed and pitch, over the dock and above its button. The dock is what it's placed by. */
+#speed-panel { position: absolute; right: -1px; bottom: calc(100% + 8px); z-index: 1020; display: grid; gap: 0.75rem; width: 300px; padding: 0.8rem 0.9rem; border: 1px solid var(--bs-border-color); border-radius: var(--radius-card); background: var(--bs-body-bg); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2); font-size: 0.875rem; }
+#speed-title { margin: 0; font-size: 0.95rem; }
+#speed-panel input[type="range"] { display: block; width: 100%; }
+#speed-reset { justify-self: start; }
+.speed-line { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.15rem; }
+/* A number that can be typed over. It looks like text until it's pointed at. */
+.speed-line input { width: 4.5rem; padding: 0 0.3rem; margin-right: -0.3rem; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.speed-line input:hover, .speed-line input:focus { border-color: var(--bs-border-color); background: var(--bs-tertiary-bg); }
+
 .player-button { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
 .player-button .material-icons-round { font-size: 21px; }
 .player-button:hover { background: rgba(var(--accent-rgb), var(--wash-hover-fill)); }
